@@ -1,66 +1,108 @@
-# BUAA 学习工具集
+# BUAA Learning Toolkit
 
-将北航课堂回放、课程转写和 SPOC 课件整理为可持续维护的 Obsidian 课程笔记。仓库共同维护资料提取和课程库管理两个组件，面向个人学习与版本维护。
+将北航课堂回放、课程转写和 SPOC 课件整理为 Obsidian 课程知识库，串联资料获取、笔记撰写、质量检查和课程进度维护。
 
-这是对已有本地技能及其维护版本的整合。来源与许可核对记录见 [SOURCES.md](SOURCES.md)。
+适合希望持续整理课程笔记、回看课堂重点，并在学期内维护作业、考试和概念关联的北航学生。项目由 Python 工具和 AI 助手技能组成：脚本处理资料与目录，AI 助手阅读课程材料并撰写、审核笔记。
 
-## 工作流程
+## 功能
 
-1. 从课堂回放或课程页提取回放列表、转写及元数据。
-2. 按需获取 SPOC 原始 PPT/PDF 等课程材料。
-3. 建立课程目录并准备包含来源路径、时间锚点和课程上下文的语义整理包。
-4. 由 AI 助手读取完整转写和实际使用的课件，撰写课程笔记及课程事务。
-5. 校验笔记，再按审核提示执行内容审核；通过后更新 Obsidian 课程总览和跟踪表。
+| 环节 | 功能 |
+| --- | --- |
+| 课堂资料 | 读取单节回放或课程页面，获取回放列表、转写、元数据和时间锚点 |
+| 原始课件 | 根据课堂信息查找 SPOC 课程文件，按需下载 PPT、PDF 等资料 |
+| 课程笔记 | 为 AI 助手准备来源材料和课程上下文，支持简明或详细笔记 |
+| 内容检查 | 校验笔记格式与课堂时间范围，生成内容审核包并关联笔记哈希 |
+| Obsidian 维护 | 管理课次、概念链接、课程总览、已整理课次、待整理回放及课程事务 |
 
-脚本负责提取、结构维护与校验；笔记理解和内容审核由 AI 助手完成。运行提取命令会产生学习材料和整理包，正式笔记须完成撰写、校验及内容审核。
+## 使用条件
 
-## 目录
+- Python 3.12、PowerShell 7。下面的安装与命令示例以 Windows 为例。
+- Chrome 或 Edge，以及有权访问相应课程的 BUAA 账号。
+- Obsidian 和一个课程库目录。
+- 能读取本地文件并运行 Python 脚本的 AI 助手，用于笔记撰写和内容审核。
 
-```text
-skills/
-  buaa-classroom-summarizer/   # 回放、转写、SPOC 课件、笔记校验
-  obsidian-course-vault/      # 课程库、课次、概念、事务与完成状态
-scripts/
-  run_tests.py               # 在独立进程中运行两套测试
-  setup.ps1                  # 创建环境并安装依赖
-  test.ps1                   # 运行测试
-  verify_snapshot.py         # 校验收录源码的 SHA-256
-docs/                        # 操作步骤、维护说明和源码快照
-```
+课堂提取依赖学校平台提供的材料。完整转写可用于整理正式笔记；转写缺失或不完整时，工具保留相应的等待或待核对状态。课件可以补充术语、公式和教学结构，具体使用规则见组件说明。
 
-两个技能须保持为同一父目录下的相邻文件夹，课程库组件通过该布局调用课堂提取组件。
-
-## 环境准备
-
-建议 Python 3.12、PowerShell 7、Chrome 或 Edge，以及 Obsidian。
-
-在仓库根目录执行：
+## 安装
 
 ```powershell
+git clone https://github.com/Yeex0501/buaa-learning-toolkit.git
+cd buaa-learning-toolkit
 pwsh -File scripts/setup.ps1
-.\.venv\Scripts\python.exe scripts/run_tests.py
 ```
 
-首次需要 Playwright 浏览器时执行：
+安装脚本创建 `.venv` 并安装运行与测试依赖。也可以自行创建 Python 环境并安装 `requirements.txt`；开发与测试使用 `requirements-dev.txt`。
+
+首次使用 Playwright 自带 Chromium 时执行：
 
 ```powershell
 .\.venv\Scripts\python.exe -m playwright install chromium
 ```
 
-BUAA 登录使用你已有的浏览器会话；会话过期时，在工具打开的浏览器内完成登录。实际课程访问需要相应账号和访问权限。
+使用已安装的 Chrome 或 Edge 时，可按各脚本的浏览器参数选择对应浏览器。课堂回放和 SPOC 分别维护登录会话；会话过期后，在工具打开的浏览器中完成登录。
 
-## 使用与维护
+## 开始整理一节课
 
-- [完整使用步骤](docs/WORKFLOW.md)：提取、课程目录、笔记整理、审核和写入。
-- [维护说明](docs/MAINTENANCE.md)：依赖、测试、版本提交和技能同步。
-- [来源记录](SOURCES.md)：本地收录来源、快照、署名与许可状态。
-- [课堂工具说明](skills/buaa-classroom-summarizer/SKILL.md)。
-- [课程库说明](skills/obsidian-course-vault/SKILL.md)。
+让 AI 助手打开本仓库，读取两个组件的 `SKILL.md`，再提供课程 URL、目标 Obsidian 库和需要整理的课次。例如：
 
-在 AI 助手中使用时，让助手读取两个 SKILL.md，并按课堂技能的任务路由加载 references。默认路径以课程转写为主要证据；需要课件主导的课程，应同时明确阅读原始课件并核对相应工作流规则。
+```text
+请读取 skills/buaa-classroom-summarizer/SKILL.md 和
+skills/obsidian-course-vault/SKILL.md。
 
-## 数据管理
+课程页面：<coursedetail URL>
+要整理的课次：<日期或 sub_id>
+Obsidian 库：<库目录的绝对路径>
+笔记风格：详细讲解
 
-本仓库用于代码、工具说明与测试。个人课程笔记在独立 Obsidian 库中维护；下载材料和审核包放在库外工作目录。浏览器会话、Cookie、账户配置、缓存、录音与课程资料按个人数据处理。
+提取该课次的完整转写，按需读取原始课件，整理为带课堂时间参考的
+Obsidian 笔记。完成格式校验和内容审核后，更新课程总览与课程事务。
+```
 
-`.gitignore` 覆盖常见运行目录及登录缓存。提交前仍需检查新文件与实际暂存内容。仓库当前用途为私人维护；发布或再分发前须核对上游来源与许可。
+助手按工作流准备材料、撰写笔记并运行检查。你也可以先手动提取单节材料：
+
+```powershell
+.\.venv\Scripts\python.exe skills/buaa-classroom-summarizer/scripts/extract_buaa_classroom.py '<livingroom URL>' --output-dir './work/lesson' --export-markdown-note --markdown-note-mode final-explained
+```
+
+该命令生成转写、元数据和笔记整理包。后续由 AI 助手阅读完整材料，撰写笔记并完成审核。正式笔记写入 Obsidian，材料与审核包保存在库外工作目录。
+
+完整的课程级命令和笔记定稿步骤见 [使用指南](docs/WORKFLOW.md)。
+
+## 课程库结构
+
+```text
+<Obsidian 库>/
+├── 01-Courses/       # 课程总览、课次笔记、进度与课程事务
+├── 02-Concepts/      # 按课程组织的概念页与知识关联
+├── 03-Admin/         # 作业、考试与通知汇总
+├── 04-Templates/     # 课程、课次与概念模板
+└── 05-Inbox/         # 待整理内容
+```
+
+已有 Obsidian 库可以直接使用。新建课程库时，使用初始化脚本创建目录与模板，详见使用指南。
+
+## 项目结构
+
+```text
+skills/
+├── buaa-classroom-summarizer/  # 课堂与 SPOC 资料提取
+└── obsidian-course-vault/     # 课程笔记与知识库维护
+scripts/                      # 环境安装与测试入口
+docs/WORKFLOW.md              # 完整使用指南
+CONTRIBUTING.md               # 开发与维护指南
+SOURCES.md                    # 组件来源与许可说明
+```
+
+两个组件通过相邻目录调用彼此的脚本。修改或安装到其他技能目录时，保持这一布局，并让 AI 助手读取实际使用版本的说明。
+
+## 数据与权限
+
+仅访问账号有权限使用的课程材料。浏览器会话、Cookie、个人配置、课堂下载资料和个人笔记应保存在独立数据目录；`work/` 等运行目录已列入 `.gitignore`。课程材料的分享与再分发应遵循其来源的使用条件。
+
+## 开发
+
+```powershell
+.\.venv\Scripts\python.exe scripts/run_tests.py
+```
+
+测试覆盖课堂资料处理、SPOC 标识解析、课程库维护和笔记校验。GitHub Actions 在提交和 Pull Request 时运行测试。贡献与维护方法见 [开发指南](CONTRIBUTING.md)，组件来源及许可状态见 [来源说明](SOURCES.md)。
