@@ -1,0 +1,2 @@
+-r skills/buaa-classroom-summarizer/requirements.txt
+-r skills/obsidian-course-vault/requirements.txt

@@ -1,0 +1,130 @@
+{
+  "files": [
+    {
+      "sha256": "7c4ac5a7a1b39abcab05176a19aea4bd863e16c4bc330a35742ced9d9a60ae88",
+      "path": "skills/buaa-classroom-summarizer/requirements.txt",
+      "normalized_sha256": "7a0a8bb88e3d7c6030dd8a56151e49d1262b1761387fb1542522c3bcdf06861e"
+    },
+    {
+      "sha256": "7d2a91fc6374ad4754905af651212a7b4db3a00de2dc8fab413714e8f3759f8e",
+      "path": "skills/buaa-classroom-summarizer/SKILL.md",
+      "normalized_sha256": "7d2a91fc6374ad4754905af651212a7b4db3a00de2dc8fab413714e8f3759f8e"
+    },
+    {
+      "sha256": "bb00d023c4cdd578e1e5fae7958b9b7c07dea4b75825138e13e686b0cef7958a",
+      "path": "skills/buaa-classroom-summarizer/agents/openai.yaml",
+      "normalized_sha256": "3f87f80decb5b680be359295e14b58c1743a344c8882300a5be0ff7523ec4ebd"
+    },
+    {
+      "sha256": "1adb6da934527802eea7d5b12c6532d792b5c8e01a18d80cd0705e5ac79e4c89",
+      "path": "skills/buaa-classroom-summarizer/references/replay-workflow.md",
+      "normalized_sha256": "8082175fdd5484f5471306ae1e272d88ee2899a86a52c16ec2d023ed733173a2"
+    },
+    {
+      "sha256": "7c2f4128452ec4ee150166968d0b411feae957e9e33a5a4ff1a71db9c7dbb04f",
+      "path": "skills/buaa-classroom-summarizer/references/spoc-course-files.md",
+      "normalized_sha256": "7c2f4128452ec4ee150166968d0b411feae957e9e33a5a4ff1a71db9c7dbb04f"
+    },
+    {
+      "sha256": "6eba1947c14f0614fc2fbe9b3c8fc97ba938f42008e79e0444a44ca6bb17770c",
+      "path": "skills/buaa-classroom-summarizer/scripts/collect_buaa_course_replays.py",
+      "normalized_sha256": "bdb5429621777f5836c5eb1ea48077bdf2ca43d1e091e665055cbc4f09427874"
+    },
+    {
+      "sha256": "908fe24d9284b368e365dcb29134cdfaae4c896aca84558dd8c591fef73e57bc",
+      "path": "skills/buaa-classroom-summarizer/scripts/extract_buaa_classroom.py",
+      "normalized_sha256": "a45e50dd89b4c29ce572290561e769174574320c8597371268eda207283eee01"
+    },
+    {
+      "sha256": "6f60ed9b5d2411520f9c3f0810d7f2584f088a36c24b9e037917644d1debd857",
+      "path": "skills/buaa-classroom-summarizer/scripts/extract_buaa_spoc_files.py",
+      "normalized_sha256": "6f60ed9b5d2411520f9c3f0810d7f2584f088a36c24b9e037917644d1debd857"
+    },
+    {
+      "sha256": "f87a7f31c0933d1c79ceb4c73b2d43833386e85238d9b52ca51c12bbcae1f776",
+      "path": "skills/buaa-classroom-summarizer/scripts/extract_ppt_outline.py",
+      "normalized_sha256": "2ebc297c1fcbdcd772b3927e7ae20bd84cc3685a8ed6310f4225f25f082ac55e"
+    },
+    {
+      "sha256": "4d5a98373b1d0b38a46ccdcc7a89d279223b58b00b689a0241c4f1ee768d390d",
+      "path": "skills/buaa-classroom-summarizer/scripts/review_final_note.py",
+      "normalized_sha256": "57ea8ea20faec2ba91dc76d17d8a580c97b64ba805bb1998a27e7333ad158165"
+    },
+    {
+      "sha256": "e9c99db46a832673ef4d55a3787e5fbb0ebbc551ebfb98d32b7a3740f0c27953",
+      "path": "skills/buaa-classroom-summarizer/scripts/validate_final_note.py",
+      "normalized_sha256": "27ce9faa70fc3ca86e28f5e7ab05316bc54bd211b27da83fa48e9b20a486fc4d"
+    },
+    {
+      "sha256": "50e950531f5eaa934d02eebaa15806dac182a77e7170dcfd09646bf8f6851717",
+      "path": "skills/buaa-classroom-summarizer/tests/test_collect_buaa_course_replays.py",
+      "normalized_sha256": "d5160866af9debc11bd5d9189505223e07ab559f2c98c441c37a944d78e18aa3"
+    },
+    {
+      "sha256": "26c378e0d34367b051217f98065388e8b503db55f6b1179d74ed463977b5d2f5",
+      "path": "skills/buaa-classroom-summarizer/tests/test_extract_buaa_classroom.py",
+      "normalized_sha256": "696a0156db5dc5e899304727f8923d1ea86a3bdc895a741c6073bdd172c3a354"
+    },
+    {
+      "sha256": "05808a6a8cc4d11fd13a449240b2b3db7e5673d78ed30687c24f050245ee6f4d",
+      "path": "skills/buaa-classroom-summarizer/tests/test_extract_buaa_spoc_files.py",
+      "normalized_sha256": "05808a6a8cc4d11fd13a449240b2b3db7e5673d78ed30687c24f050245ee6f4d"
+    },
+    {
+      "sha256": "67177b92316c7eb3141b1412b0f4c5205de93f5dfc47e807cc55c3000dbbf3ed",
+      "path": "skills/obsidian-course-vault/requirements.txt",
+      "normalized_sha256": "e8fa4239c49fcbcfb30950eb5125ae1a769113b6f5d74f60d6f1175b672f2da6"
+    },
+    {
+      "sha256": "e735cd2d50b83c8b8e2ef305b3343f2793c7c69b34d2166022ffbe0ae344888d",
+      "path": "skills/obsidian-course-vault/SKILL.md",
+      "normalized_sha256": "9c759a5ecb6fce4e1c47819fb6bdce77736d766474bc77535901474fc32c2f40"
+    },
+    {
+      "sha256": "7e5001570ff56b311211f9bb85000b49b2eef80a78926c5f4af98f369443671f",
+      "path": "skills/obsidian-course-vault/agents/openai.yaml",
+      "normalized_sha256": "dc4ca5db321eedfc4def8fd6ae905248d4fbde48eb52b70d3e7137b6389056a7"
+    },
+    {
+      "sha256": "ac35eb1dc12cb287a31bd0155d43f32efc00a4745c6a5deeed399cb5608751d2",
+      "path": "skills/obsidian-course-vault/scripts/add_course.py",
+      "normalized_sha256": "094b22132afb5f1dc78e441e58dddf21ae48d6311f5a95691514bdc8c1471876"
+    },
+    {
+      "sha256": "dac8ecf672cd681ee1b7935a14a0f40fb4c32f5b722701e8f879fecbfbd50dc6",
+      "path": "skills/obsidian-course-vault/scripts/init_obsidian_course_vault.py",
+      "normalized_sha256": "1a8b441dedf71a4e2a3c4577a8ed0b6c19a9908f7ea5c0faaa6642d1ea9dd398"
+    },
+    {
+      "sha256": "a80b7e0c309f509b4e0c59a2e66c788ff09fb2f8603e73e4e59a9f0e1509f0e0",
+      "path": "skills/obsidian-course-vault/scripts/maintain_obsidian_course.py",
+      "normalized_sha256": "10c0ac80581bf177db1a6cce22c590b2c16ef16930ae181217f2cc6601da02e3"
+    },
+    {
+      "sha256": "bcff3777295f511321d8c7c140f450dd3f294445577ed16399420c10f0369ee6",
+      "path": "skills/obsidian-course-vault/scripts/review_final_note.py",
+      "normalized_sha256": "fdbcd5af85e0de24cc79a547ffd266b9ee4466fcb02b6b84cb2e8a1588aae85d"
+    },
+    {
+      "sha256": "ca3307854669d3adb354b8be2287456d8dc839b1410cd2438ff3bb097bfd4755",
+      "path": "skills/obsidian-course-vault/scripts/validate_final_note.py",
+      "normalized_sha256": "c1bf4ed53d3173dd9c051ccf72c2da56513bb1750dc5466a03cef4fb936e329e"
+    },
+    {
+      "sha256": "dd671a5118db93ad7c86558e71538af0d7b7feafa7295ba86d44c6e558eab98b",
+      "path": "skills/obsidian-course-vault/tests/test_maintain_obsidian_course.py",
+      "normalized_sha256": "ebf5a4f53ca01a3bbd705ea64cd9c277bcd5bb0969dc88e28159eef27c3cf0d7"
+    },
+    {
+      "sha256": "111a5e371f3767c5eda0a06343668ad7dedbb97a41f64d01ff4abd78716c66a3",
+      "path": "skills/obsidian-course-vault/tests/test_validate_final_note.py",
+      "normalized_sha256": "d6b543ae151601c5b1f30ad7deafdf065289e790656de32a343464ccf615b9ce"
+    }
+  ],
+  "components": [
+    "buaa-classroom-summarizer",
+    "obsidian-course-vault"
+  ],
+  "snapshot_date": "2026-10-07",
+  "source_kind": "existing-local-skills"
+}
