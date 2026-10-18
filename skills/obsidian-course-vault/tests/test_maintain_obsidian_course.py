@@ -360,9 +360,13 @@ concepts:
             self.assertEqual(concepts, [])
             self.assertFalse((vault_dir / "02-Concepts" / "测试课程").exists())
 
-    def test_semantic_prompt_requires_time_axis_and_avoids_candidate_lists(self) -> None:
+    def test_semantic_prompt_uses_scoped_profiles_and_source_anchors(self) -> None:
         prompt = MODULE.build_semantic_rebuild_prompt("final-explained")
-        self.assertIn("每个分段都必须保留时间轴", prompt)
+        self.assertIn("必要时间定位", prompt)
+        self.assertIn("teaching_profile", prompt)
+        self.assertIn("完整读取课堂语音与相关课件", prompt)
+        self.assertIn("公式与例题逐步展开", prompt)
+        self.assertIn("实验与上机", prompt)
         self.assertIn("03:29-18:58", prompt)
         self.assertIn("超过 1 小时必须写三段式", prompt)
         self.assertIn("面向学生的完成稿", prompt)
@@ -438,6 +442,8 @@ concepts:
             prompt = (review_dir / "final_note_review_prompt.md").read_text(encoding="utf-8")
             self.assertEqual(review_input["note"]["sha256"], REVIEW_MODULE.sha256_file(note))
             self.assertTrue(review_input["hard_gate"]["passed"])
+            self.assertEqual(review_input["teaching_profile"]["status"], "needs_confirmation")
+            self.assertIn("teaching_profile_check", prompt)
             self.assertIn("旧审查结论失效", prompt)
             self.assertIn("提前下课、自主做题、课堂展示", prompt)
 

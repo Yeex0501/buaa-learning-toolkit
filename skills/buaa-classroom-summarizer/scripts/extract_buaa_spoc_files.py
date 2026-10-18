@@ -252,6 +252,32 @@ def browser_channel_candidates(value: str) -> list[str]:
     return ["msedge", "chrome"] if value == "auto" else [value]
 
 
+def navigate_course_files(page: Any, url: str, expected_title: str = "") -> bool:
+    """Load a course via its center before opening the asynchronously populated file tab."""
+    if "/kcfiles/" not in url:
+        page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        return False
+    page.goto(url.split("/kcfiles/")[0], wait_until="domcontentloaded", timeout=60000)
+    try:
+        page.get_by_text("课程内容", exact=True).wait_for(state="visible", timeout=15000)
+        if expected_title:
+            page.wait_for_function("title => document.body.innerText.includes(title)", arg=expected_title, timeout=15000)
+        page.get_by_text("课程内容", exact=True).click()
+        with page.expect_response(lambda response: "/kcwj/queryListPageXs" in response.url, timeout=30000) as pending:
+            page.get_by_text("课程文件", exact=True).click()
+        response = pending.value
+        payload = response.json()
+        if response.status != 200 or str(payload.get("code")) != "200":
+            return False
+        page.get_by_text("文件名", exact=True).wait_for(state="visible", timeout=10000)
+        page.wait_for_timeout(1000)
+        return True
+    except Exception:
+        # The existing authentication loop handles a login redirect or a course shell.
+        page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        return False
+
+
 def open_course_files(args: argparse.Namespace, urls: list[str], identity: dict[str, Any]) -> dict[str, Any]:
     try:
         from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -276,7 +302,7 @@ def open_course_files(args: argparse.Namespace, urls: list[str], identity: dict[
                 selected_url = ""
                 files: list[CourseFile] = []
                 for url in urls:
-                    page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                    file_api_verified = navigate_course_files(page, url, str(identity.get("course_title", "")))
                     deadline = time.time() + max(30, args.login_timeout)
                     announced_login = False
                     homepage_login_started = False
@@ -289,7 +315,7 @@ def open_course_files(args: argparse.Namespace, urls: list[str], identity: dict[
                             except Exception:
                                 continue
                             if urlparse(candidate.url).path.rstrip('/') == '/spocnew/jxkj2':
-                                candidate.goto(url, wait_until="domcontentloaded", timeout=60000)
+                                file_api_verified = navigate_course_files(candidate, url, str(identity.get("course_title", "")))
                                 continue
                             if not homepage_login_started and urlparse(candidate.url).hostname == 'spoc.buaa.edu.cn' and '未发布' in page_body and str(identity.get('course_title', '')) not in page_body:
                                 homepage_login_started = True
@@ -308,14 +334,15 @@ def open_course_files(args: argparse.Namespace, urls: list[str], identity: dict[
                                 files = [item for item in current if item is not None]
                                 title_expected = str(identity.get("course_title", ""))
                                 title_matches = not title_expected or title_expected in page_body or title_expected in frame_body
-                                if files and title_matches:
+                                table_verified = file_api_verified and "文件名" in frame_body
+                                if title_matches and (files or table_verified):
                                     page = candidate
                                     file_root = frame
                                     selected_url = candidate.url
                                     break
-                            if files:
+                            if selected_url:
                                 break
-                        if files:
+                        if selected_url:
                             break
                         if login_visible:
                             if args.headless:
@@ -354,6 +381,8 @@ def open_course_files(args: argparse.Namespace, urls: list[str], identity: dict[
                         chosen.download_error = str(exc)
                 payload = {
                     "status": "ok", "course": identity, "spoc_url": selected_url,
+                    "file_api_verified": file_api_verified,
+                    "file_table_status": "authenticated_files" if files else "authenticated_empty_file_table",
                     "profile_dir": str(args.profile_dir), "files": [asdict(item) for item in files],
                 }
                 (args.output_dir / "spoc_course_files.json").write_text(

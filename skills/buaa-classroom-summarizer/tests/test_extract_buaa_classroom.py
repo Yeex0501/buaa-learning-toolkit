@@ -57,11 +57,13 @@ class ExtractBuaaClassroomTests(unittest.TestCase):
             finally:
                 MODULE.SESSION_CACHE = original_cache
 
-    def test_semantic_prompt_uses_transcript_first_rules(self) -> None:
+    def test_semantic_prompt_uses_scoped_source_and_task_rules(self) -> None:
         prompt = MODULE.build_semantic_rebuild_prompt("final-explained")
-        self.assertIn("课程转写永远是唯一主来源", prompt)
-        self.assertIn("不要让 PPT 决定 section 边界", prompt)
-        self.assertIn("每个分段都必须保留时间轴", prompt)
+        self.assertIn("teaching-profile.json", prompt)
+        self.assertIn("双源覆盖", prompt)
+        self.assertIn("讲授主导", prompt)
+        self.assertIn("必要时间定位", prompt)
+        self.assertIn("公式例题、算法、机制、实验步骤", prompt)
         self.assertIn("面向学生的完成稿", prompt)
         self.assertIn("考试、作业、截止时间", prompt)
         self.assertIn("先判断课程领域", prompt)

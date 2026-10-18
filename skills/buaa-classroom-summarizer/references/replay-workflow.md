@@ -40,7 +40,7 @@ Whole-course commands are extraction and inventory commands, not permission to g
 For a `coursedetail` URL, resolve the course identity before choosing a course folder or reusing vault context:
 
 - First extract the strongest available course title from classroom/SPoC metadata, saved course detail files, replay metadata, or stable replay titles.
-- Treat the normalized course title as the canonical course identity. If the title matches an existing course, it is the same course even when `course_id`, lecturer, class time, classroom, or sub_id ranges differ.
+- Use the normalized title with the confirmed academic term and enrolled offering to identify a course. Changes in `course_id`, lecturer or classroom alone do not split it; a matching title alone does not authorize merging a different term or class offering.
 - If no reliable title is available, use `course_id` only as a provisional identity such as `course-136278`; do not merge into an existing titled course by teacher, schedule, lesson dates, old extraction directories, or nearby vault content.
 - Preserve `course_id` and source URLs as source metadata, but do not use them to split courses that have the same confirmed title.
 - If title extraction is ambiguous and the target vault already has plausible course folders, pause for user confirmation before writing formal notes or updating trackers.
@@ -174,7 +174,7 @@ Absence is not failure. Missing homework, exam, grading, or deadline information
 - Correct obvious ASR/OCR term errors when the course context makes the intended term clear.
 - Keep the lesson time axis visible. Each final section should keep a packet time range or a coarse `MM:SS-MM:SS` marker.
 - Keep math as `$...$` or `$$...$$` only. Do not wrap formulas in backticks.
-- Treat the course transcript as the only primary source for section boundaries, lesson mainline, and completion checks.
+- Resolve the evidence-scoped source policy and teaching modules before authoring; use the companion obsidian-course-vault teaching-profiles reference. Reconcile full transcript and matching courseware coverage according to that profile.
 - Only mark a lesson final when course-transcript coverage and summary coverage both pass.
 - Reconstruct course-specific substance. Do not substitute generic learning advice for missing semantic understanding.
 - If `transcript.txt` is missing, empty, or near-empty, treat the replay as waiting for transcript material even if a tracker lists it under backlog. Do not create a formal note from metadata, schedule, title, or PPT alone.
@@ -212,10 +212,10 @@ When `replay_diagnosis=transcript_only`:
 
 ## PPT Rule
 
-- Prefer teacher stream by default.
-- Treat PPT as auxiliary only, even when a PPT stream exists.
-- PPT may help with term spelling, page or book titles, formula symbols, and logistics screenshots.
-- PPT must not decide section boundaries, lesson mainline, concept generation, or completion state.
+- Compare available audio tracks for intelligibility; audio source and image source are independent choices.
+- Use matching original PPT/PDF pages first, classroom PPT video second, readable teacher projection crops when needed. Preserve original images and record substitutions externally.
+- Apply the current lecture-led, dual-source or courseware-led profile. Include full questions, figures and data as well as teacher explanations; source priority does not permit omission of substantive taught content.
+- Teacher video supplies board work, handwritten changes and equipment. Readable content must also be explained in the relevant正文 section.
 
 ## Logistics-Only Teacher Review
 

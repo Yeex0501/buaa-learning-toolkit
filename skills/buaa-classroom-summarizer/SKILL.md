@@ -19,11 +19,13 @@ Use deterministic scripts for authentication, extraction, replay diagnosis, cach
 python scripts\extract_buaa_classroom.py "<livingroom-url>" --output-dir "<output-dir>"
 python scripts\collect_buaa_course_replays.py "<coursedetail-url>" --output-dir "<output-dir>"
 python scripts\extract_buaa_spoc_files.py "<livingroom-url>" --output-dir "<output-dir>" --download-extensions ".ppt,.pptx"
-python scripts\extract_buaa_spoc_files.py --day "<YYYY-MM-DD>" --course-title "<course-title>" --output-dir "<output-dir>" --download-extensions ".ppt,.pptx"
+python scripts\extract_buaa_spoc_files.py --day "2026-09-07" --course-title "生物信息学" --output-dir "<output-dir>" --download-extensions ".ppt,.pptx"
 ```
 
 Do not ask for a SPOC course-files URL when classroom metadata can derive it. Use an explicit `--spoc-url` only when a course uses a nonstandard identifier or automatic discovery was tested and failed.
 
 ## Source priority
 
-The replay workflow is transcript-primary by default. If the user explicitly requests PPT-primary notes or the course config records a PPT-primary profile, the original SPOC PPT controls chapter order, terminology, hierarchy, and formal-note coverage. The transcript then confirms taught pages and adds teacher explanations, emphasis, assessment hints, and course affairs. Never claim a PPT-primary final note when the original PPT was not actually read.
+Before preparing or reviewing notes, read [teaching-profiles.md](../obsidian-course-vault/references/teaching-profiles.md) from the companion skill in full. Use the lesson's evidence-scoped source policy and teaching modules. Ordinary PPT-plus-explanation classes require both sources; lecture-led classes preserve the full spoken reasoning. Quantitative, algorithmic, mechanism, experimental, systems, research and discussion modules have distinct completeness checks. Reassess when the teacher, chapter or teaching format changes. Read the course's `teaching-profile.json` when available; unresolved classification requires source reading, not a guess from the course name.
+
+Select audio by intelligibility after comparing available tracks; select slide images from matching original pages or the PPT stream. Teacher video is required for boards, handwriting and equipment. Missing original courseware is recorded without stopping supported audio work. Never claim to have read unavailable materials. Store the effective profile in the semantic packet and use it in final-note review.

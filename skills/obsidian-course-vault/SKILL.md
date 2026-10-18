@@ -15,6 +15,10 @@ Assume commands run from this skill root. Otherwise use the absolute path to `sc
 - Let the agent handle course alignment, concept confirmation, terminology correction, graph interpretation, and final note prose.
 - Do not let deterministic seed notes masquerade as finished course notes.
 
+## Adaptive Teaching Requirements
+
+Before authoring or reviewing a lesson, read [references/teaching-profiles.md](references/teaching-profiles.md) in full. Resolve the lesson's source policy and composable teaching modules using its teacher, chapter, format and evidence. Read `teaching-profile.json` beside the course configuration when present. A course name is not a permanent style classification. New teachers, chapters and practical sessions require reassessment; preserve prior scopes. The agent must confirm unresolved profiles from the actual sources. Record the effective profile in the external semantic packet and use its module-specific acceptance checks in the full-note review.
+
 ## Main Commands
 
 Initialize the vault:
@@ -40,7 +44,7 @@ python scripts\maintain_obsidian_course.py --vault-dir "<vault-dir>" --course-na
 Before adding or maintaining a BUAA course in a vault:
 
 - Resolve `course-name` from the extracted course title whenever possible. The normalized title is the course identity.
-- If the resolved title already exists in the vault, reuse that course folder. Same title means same course, even if the new `coursedetail` URL has a different `course_id`, lecturer, schedule, classroom, or sub_id range.
+- Reuse a course folder only after its normalized title, academic term and enrolled offering are confirmed. A change in `course_id`, lecturer or classroom alone does not create a new course; a matching title alone does not identify a different term or class offering.
 - If the title is missing or unreliable, use the `course_id` only as a provisional course name such as `course-136278`, or ask the user for the intended title before writing formal notes. Do not infer the course from existing vault folders, teacher names, class times, or old extraction directories.
 - Interpret "use the previous vault" as selecting the vault root, not automatically selecting an existing course folder inside it.
 - Keep each source `course_id` and URL in sync metadata so multiple classroom sources can feed the same titled course without overwriting provenance.
@@ -265,10 +269,11 @@ When `replay_diagnosis=transcript_only`:
 
 ## PPT Rule
 
-- Treat PPT as supplementary only.
-- Do not require PPT to proceed with final rebuild.
-- PPT may only help with term spelling, page or book titles, formula symbols, and logistics screenshots.
-- PPT must not decide lesson structure, concept growth, or completion state.
+- Apply the current evidence-scoped source policy from `teaching-profiles.md`; ordinary slide-plus-lecture teaching requires both sources.
+- Read the matching courseware completely and reconcile taught scope, questions, figures, data and teacher explanations. Lecture-led teaching uses the spoken reasoning as its organizing source.
+- Missing original PPT does not prevent supported replay work. Keep evidence limits and separately identify user-authorized courseware-only reconstruction.
+- Use matching original pages or classroom PPT-stream images for slides; teacher video for handwriting, boards and equipment. Preserve originals and verify each replacement visually.
+- Courseware alone does not establish exam scope or finalization; require source coverage and current-byte review.
 
 ## Waiting and Partial Transcript Rules
 

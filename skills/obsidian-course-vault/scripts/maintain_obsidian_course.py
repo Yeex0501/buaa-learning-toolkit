@@ -18,6 +18,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 from validate_final_note import validate_markdown_text
+from resolve_teaching_profile import load_profile
 
 SKILLS_ROOT = SCRIPT_DIR.parent.parent
 BUAA_REPLAY_SCRIPT = SKILLS_ROOT / "buaa-classroom-summarizer" / "scripts" / "collect_buaa_course_replays.py"
@@ -2207,19 +2208,19 @@ def build_final_review_items(transcript_path: Path, sections: list[dict[str, Any
     text = read_text(transcript_path) if transcript_path.exists() else ""
     review_items: list[str] = []
     if "大作业" in text or any(keyword in text for keyword in ["考试", "考核"]):
-        review_items.append("课程考核细节的转写噪声较大，目前只能较确定地看出“有一项大作业”，其余比例和形式需回看确认。")
+        review_items.append("核对实际出现的作业或考核要求，逐项确认形式、比例、时间和适用范围。")
     if any(section["kind"] in {"foundations", "inference"} for section in sections):
-        review_items.append("这节课的主线和段落边界应始终以课程转写为准；如后续需要核对术语、公式符号或事务截图，再把 PPT 当作局部辅助参考。")
+        review_items.append("按本节教学画像核对完整转写与匹配课件；分别检查题目、推导和教师解释的覆盖。")
     if any(keyword in text for keyword in ["讨论", "案例", "交流"]):
-        review_items.append("课堂上提到会安排讨论与案例分析，但“具体在几节课里展开”这一节奏仍需后续课次或教师流进一步确认。")
+        review_items.append("核对讨论和案例的实际内容，区分本次课堂活动与后续安排。")
     if not review_items:
-        review_items.append("当前未发现必须立刻复核的大段内容，但若后续整理概念页，仍建议抽样回看教师流。")
+        review_items.append("按本节教学画像检查完整来源覆盖，语义结论由全文复核确定。")
     return review_items
 
 
 def build_semantic_rebuild_prompt(mode: str) -> str:
     concept_rule = (
-        "- 只对经你确认的核心概念补 1 句面向学生的语境化解释，解释它在本节里起什么作用，不要写成教材式长定义。"
+        "- 核心概念写清背景、含义、条件、过程和作用，按理解需要完整解释；每句优先表达一个主要关系。"
         if mode == "final-explained"
         else "- 只保留经你确认的核心概念，不额外扩写长解释。"
     )
@@ -2229,9 +2230,10 @@ def build_semantic_rebuild_prompt(mode: str) -> str:
             "",
             "请基于 `semantic_rebuild_input.json` 重写课次纪要，遵守以下约束：",
             "",
-            "- 课程转写永远是唯一主来源；PPT 只作辅助校正。",
-            "- PPT 只允许补术语拼写、书名或页面标题、公式符号、课程事务类截图信息。",
-            "- 不要让 PPT 决定 section 边界、主线、概念提取或课次完成状态。",
+            "- 读取 teaching_profile 和 skill 的 teaching-profiles.md，按本节教师、章节、教学形式确认资料关系与组合模块；needs_confirmation 必须先阅读来源完成判断。",
+            "- 完整读取课堂语音与相关课件。普通双源课同时覆盖题面、图表、定义和教师解释；讲授主导课按完整口头逻辑组织。",
+            "- 公式与例题逐步展开，实验与上机写清顺序、输入输出和检查标准；保留重点、不考、了解等表述的准确范围。",
+            "- 课件图优先匹配原页或PPT流，板书与器材使用教师画面。正文使用书面短句，采集偏移和处理进度存库外。",
             "- 不要把 OCR 碎句或 ASR 噪声原样抄进正文。",
             "- 主线和内容纪要要像人类学生整理后的课程纪要，而不是关键词拼接。",
             "- 你是在写面向学生的完成稿，不是在写 seed note、诊断稿或给后续整理者看的说明。",
@@ -2243,8 +2245,8 @@ def build_semantic_rebuild_prompt(mode: str) -> str:
             "- 如果老师明确说某内容重要、可能考试、容易混淆、经常出错或课后需要复习，应保留在正文或 `待核对` 中。",
             "- 如果证据不足，把事项放进 `待核对`；不要把弱证据改写成确定结论。",
             "- 先判断课程领域，再选择表达方式：数学/统计重建对象、假设、公式、定理、证明思路和例子；工科/计算机重建系统、算法、约束、步骤、实验和权衡；文科/社科/思政重建概念、论点、背景、材料、案例和教师评价重点；实验/项目课重建任务、工具、交付物、操作步骤和评分要求。",
-            "- 如果 `has_ppt_outline=false`，不要套用通用课程模板标题；应根据 `sections`、`transcript_overview`、各段课程转写片段和课程上下文自行归纳 3 到 6 个真实主题。",
-            "- `内容纪要` 的每个分段都必须保留时间轴。时间轴必须写成可直接定位回放的时间戳，例如“时间参考：约 `03:29-18:58`”或跨小时的“时间参考：约 `49:40-01:05:29`”。超过 1 小时必须写三段式 `HH:MM:SS`，不要把第 80 分钟写成 `01:20`。",
+            "- 按实际教学内容组织章节，不预设主题数量；补充资料标明来源与授课边界。",
+            "- 在主要主题、例题和重要要求旁保留必要时间定位，例如 `03:29-18:58` 或 `49:40-01:05:29`；连续内容可共用来源标记。超过 1 小时必须写三段式 `HH:MM:SS`。多种音频须注明来源，采集起点、偏移计算和课间起止留在库外。",
             "- 已有概念页必须在 `主题`、`本节主线 / 内容纪要`、`本节提到的概念` 中作为 wiki link 出现。",
             "- 不要预设这门课属于统计、数学、工科或文科中的任何一类，先做课程域判断，再写正文。",
             concept_rule,
@@ -2799,7 +2801,7 @@ def build_needs_review_note(
         f"- Transcript：`{lesson_dir / 'transcript.txt'}`",
     ]
     if outline_slides:
-        lines.append("- PPT 提纲存在，但只能作为术语、标题、公式符号和事务截图的辅助参考。")
+        lines.append("- PPT 提纲可用于定位课件；请按本节教学画像完整核对原页与语音，不能把提纲当作已读原课件。")
     write_text(lesson_path, "\n".join(lines))
     upsert_frontmatter(
         lesson_path,
@@ -3061,9 +3063,17 @@ def build_replay_final_note(
                 "source_profile": diagnosis["source_profile"],
                 "section_strategy": diagnosis["section_strategy"],
             },
+            "teaching_profile": load_profile(course_dir, {
+                "course_name": course_name,
+                "academic_term": config.get("academic_term", ""),
+                "lesson_id": str(lesson_item["sub_id"]),
+                "teacher": metadata.get("teacher", metadata.get("lecturer", "")),
+                "chapter": metadata.get("chapter", ""),
+                "date": date,
+            }),
             "constraints": {
-                "transcript_first": True,
-                "ppt_assisted": True,
+                "source_policy_from_teaching_profile": True,
+                "complete_transcript_and_relevant_courseware_required": True,
                 "keep_uncertainty_explicit": True,
                 "concept_links_required": True,
                 "allow_short_concept_explanations": mode == "final-explained",
