@@ -19,13 +19,13 @@ $review = Join-Path (Get-Location) 'work/review'
 & $python skills/obsidian-course-vault/scripts/init_obsidian_course_vault.py --obsidian-dir '<Obsidian 安装目录>' --vault-dir $vault
 ```
 
-添加课程：
+添加课程前，先确认规范课程名称、学期和实际授课班级，并检查是否已有对应目录。确认需要新增后执行：
 
 ```powershell
 & $python skills/obsidian-course-vault/scripts/add_course.py --vault-dir $vault --course-name $course
 ```
 
-课程名称以平台元数据确认的标题为准。同名课程可以汇集多个课堂来源，来源 URL 和 course_id 仍保存在元数据中。
+课程名称以经核实的平台元数据为依据。规范名称、学期与授课班级均一致时，可以在已有课程目录中汇集多个课堂来源，并保留各自的 URL、`course_id` 和课次 `sub_id`。教师、教室或 `course_id` 变化本身不构成新课程；仅名称相同也不足以合并不同学期或班级。已有目录、课次标题和用户编辑应保留。
 
 ## 2. 获取课程回放
 
@@ -51,34 +51,71 @@ $review = Join-Path (Get-Location) 'work/review'
 
 登录复用失败时，可在提取命令中添加 `--browser-runtime-auth --browser-channel auto`，并在打开的浏览器中登录。更多参数可用 `--help` 查看。
 
-## 3. 按需获取原始课件
+## 3. 检查并获取匹配课件
 
 ```powershell
 & $python skills/buaa-classroom-summarizer/scripts/extract_buaa_spoc_files.py '<livingroom URL>' --output-dir './work/spoc' --download-extensions '.ppt,.pptx,.pdf'
 ```
 
-工具根据课堂元数据推导 SPOC 课程文件入口。回放与 SPOC 使用独立会话。需要登录时，先完成 SPOC 首页的统一认证，再返回课件页面。
+工具根据课堂元数据推导 SPOC 课程文件入口。回放与 SPOC 使用独立会话，须分别验证。需要登录时，先完成 SPOC 首页的统一认证，再返回课件页面。确认真实课程名称与文件列表后，再判断资料是否可用；认证页、403 或未加载的页面应作为访问问题处理。
 
-默认根据课堂转写整理笔记；指定课件主导模式时，AI 助手须读取原始课件，以课件组织章节与术语，并用转写核对实际授课内容和老师补充。
+核对下载文件的标题、章节、页数、内容及版本，并与本节讲授范围匹配。用户提供的文件也按同样方式核对，只读取用户指定的材料。将匹配课件及其页码位置登记到库外材料索引，供写作与审核读取。
 
-## 4. 为指定课次准备笔记整理包
+原始课件暂缺时，可继续整理有来源的讲授内容，并记录待补课件。资料暂缺是证据状态，不能据此认定教师长期采用某种教学风格。仅凭课件补写的内容须有用户授权，并标明其来源边界。
+
+## 4. 确认本节教学特点
+
+AI 助手先完整阅读 [教学特点与笔记要求](../skills/obsidian-course-vault/references/teaching-profiles.md)、本节转写及匹配课件，再检查课程目录中的 `course-config.json` 和 `teaching-profile.json`（若有）。
+
+教学配置包含两个维度：
+
+- **资料关系 `source_policy`**：普通课件加讲解使用 `dual-source`；讲授主导使用 `lecture-led`；用户指定且匹配课件已完整读取时可使用 `courseware-led`。
+- **教学任务 `modules`**：按内容组合数理推导、算法、机制、实验操作等模块，使用各模块的完整性检查要求。
+
+优先采用本次用户要求和本课次证据，再参考已确认的教师、章节或课次范围。教师变化、进入新章节或转为上机、演示、讨论时重新判断。具体配置字段与示例集中维护在上述参考文档中。
+
+以下命令只读取配置并显示匹配结果。`$courseDir` 应指向已确认的实际课程目录；其他参数替换为已核实值，未知的可选参数可省略。
+
+```powershell
+$courseDir = '<实际课程目录的绝对路径>'
+& $python skills/obsidian-course-vault/scripts/resolve_teaching_profile.py --course-dir $courseDir --lesson-id '<sub_id>' --teacher '<已核实教师>' --chapter '<已核实章节>' --date '<YYYY-MM-DD>' --academic-term '<学期标识>'
+```
+
+`confirmed_for_scope` 表示配置匹配到有证据的适用范围，不代表笔记内容已通过审核。`needs_confirmation` 表示需由 AI 助手阅读实际来源后确认，通常不必询问用户。若关键课程身份或材料归属仍无法确认，再向用户求证。
+
+确认后将来源和适用范围记入 `teaching-profile.json`，保留历史范围。历史课次优先按 `lesson_ids` 匹配；日期范围还需限定教师或章节。新课次不能仅因课程名称相同就沿用旧分类。
+
+## 5. 准备整理包并撰写笔记
 
 ```powershell
 & $python skills/obsidian-course-vault/scripts/maintain_obsidian_course.py --vault-dir $vault --course-name $course --course-page-url $courseUrl --replay-output-dir $materials --draft-replay-sub-ids '<sub_id>' --replay-note-mode final-explained --skip-buaa-sync
 ```
 
-`--skip-buaa-sync` 复用第 2 步的提取结果。需要重新同步平台状态时，可省略该参数。`final-lite` 适用于简明笔记，`final-explained` 适用于详细讲解。
+`--skip-buaa-sync` 复用第 2 步的提取结果。需要重新同步平台状态时，可省略该参数。`final-lite` 适用于简明笔记，`final-explained` 适用于详细讲解；两者均须满足本节来源覆盖与审核要求。
 
-让 AI 助手读取生成的 `semantic_rebuild_input.json`、整理提示及其引用的完整转写，结合已有课程笔记组织内容。笔记应包含：
+命令生成库外的 `semantic_rebuild_input.json` 和整理提示。课程库入口会读取教学配置，将解析结果写入 `teaching_profile`；单节提取入口的初始值仍待确认。AI 助手须检查生成包中的实际结果，补充已确认的本节资料关系、教学模块、来源及适用范围。复用旧包时，也要核对配置和材料是否变化。
 
-- 可回放定位的课堂时间范围。
-- 定义、公式、证明思路、例子或操作步骤等课程实质内容。
-- 老师强调的重点及有来源支持的作业、考试和通知。
-- Obsidian 概念链接和课程库要求的 frontmatter。
+读取整理包、完整转写、匹配课件及必要图像后，结合已有课程上下文撰写正文。在库外保留“讲授区间／课件页／知识或题目／正文位置／覆盖状态”的对应记录。重复表达可合并，实质条件、例外、数字和子问须完整保留。
+
+正文应满足以下要求：
+
+- 交代概念背景、对象、条件、过程、因果、结论与边界。使用中立、书面化的短句，每句优先表达一个主要关系。
+- 数理与算法内容保留完整题面、原图、已知条件、符号、单位、推导或逐轮计算、答案及适用范围。课堂解法、作业与补充解答分别注明来源。
+- 讲授主导内容沿教师的解释组织，保留口头补充的例子、比较和限制；双源内容分别检查课件与讲解的覆盖。
+- 实验与上机内容写清目标、环境、准备、操作顺序、命令参数、输入输出、检查标准、排错和保存提交要求。未知参数列为待确认。
+- 将有依据的“重点掌握”“明确不考”“了解即可”“仅作拓展”分别记录，并保留准确适用范围。跳过某页或课件中出现某主题，都不足以判断考试要求。
+- 保留简短来源链接、页码、必要的回放时间范围和影响理解的证据限制。采集起点、音轨偏移、课间、下载登录和处理进度放在库外记录。
+- 保留 Obsidian 概念链接、课程库要求的 frontmatter，以及有来源支持的作业、考试和通知。
+
+### 图像选择与替换
+
+课件图像优先使用匹配版本的原始 PPT/PDF 页面，其次使用课堂 PPT 视频流。原始版本与课堂页面不一致时，采用实际课堂 PPT 流。板书、手写批注和现场器材使用教师画面；沿教师画面全程约每 5 分钟筛查，在书写、擦板、推导或音频提示附近加密检查，并将可确认内容合并到正文。
+
+PPT 流缺失或不可用时，可使用可读投影裁剪，并在库外记录原因。替换前逐张检查真实内容、页码、上下文和清晰度，保留原图。图像放在对应题目或解释附近；模糊且影响关键条件的内容保留待核对，不猜补。
 
 课程库笔记所需的 frontmatter、诊断状态与课程对齐规则见 [课程库技能说明](../skills/obsidian-course-vault/SKILL.md)。转写缺失的课次等待补充材料，不完整或覆盖不足的笔记保留为待核对。
 
-## 5. 校验和内容审核
+## 6. 校验和全文审核
 
 ```powershell
 $note = '<课次笔记的绝对路径>'
@@ -87,11 +124,13 @@ $packet = '<semantic_rebuild_input.json 的绝对路径>'
 & $python skills/obsidian-course-vault/scripts/review_final_note.py --note $note --semantic-input $packet --output-dir $review
 ```
 
-AI 助手按生成的审核提示复核笔记，记录 `final_note_review_result.json`。通过的审核必须指向当前笔记的 SHA-256；笔记修改后重新校验和审核。
+AI 助手按生成的审核提示另行执行全文复核，对照完整来源和有效 `teaching_profile`，逐项检查各模块的实质内容、图像、事务及考试范围。在 `final_note_review_result.json` 中记录 `teaching_profile_check` 等审查结果。当前环境允许委派时可使用独立审核助手；否则由当前助手单独执行复核过程，审核期间不编辑笔记。
+
+通过结果必须满足 `decision=pass`、`finalization_allowed=true`，且 `reviewed_note_sha256` 等于当前笔记与审核输入包中的 SHA-256。正文、公式、题目或图片链接修改后，应重新校验和全文审核；图片文件本身被替换时，也需重新核对其内容与引用。格式检查和自动测试不能替代来源对照。
 
 校验通过、内容审核允许定稿且语义整理完成的课次才能计入完成状态。审核包保持在课程库外。
 
-## 6. 更新课程总览
+## 7. 更新课程总览
 
 ```powershell
 & $python skills/obsidian-course-vault/scripts/maintain_obsidian_course.py --vault-dir $vault --course-name $course --skip-buaa-sync
@@ -106,6 +145,7 @@ AI 助手按生成的审核提示复核笔记，记录 `final_note_review_result
 | 登录过期或 Cookie 复用失败 | 使用运行时浏览器登录，并确认账号可访问相应课程 |
 | SPOC 页面显示空课程或“未发布” | 从 SPOC 首页完成统一认证，再返回课程文件页并检查课程标题和文件列表 |
 | 转写为空 | 保留该课次的等待状态，待平台提供转写或补充有来源的材料 |
+| 教学配置返回 `needs_confirmation` | 由 AI 助手阅读本节来源，检查教师、章节和授课形式，确认后更新适用范围及整理包 |
 | 笔记没有计入已整理课次 | 检查 frontmatter、转写覆盖、校验结果及当前哈希对应的审核结果 |
 | 修改技能后助手仍使用旧版本 | 确认助手读取的是修改后的 SKILL.md 和脚本路径 |
 

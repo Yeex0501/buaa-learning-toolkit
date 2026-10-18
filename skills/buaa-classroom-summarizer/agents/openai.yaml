@@ -1,7 +1,7 @@
 interface:
   display_name: "BUAA Classroom Summarizer"
-  short_description: "抽取北航课堂回放并整理课程转写"
-  default_prompt: "Use $buaa-classroom-summarizer to extract BUAA classroom replay artifacts and build a standalone course note."
+  short_description: "提取北航回放与课件，按教学特点核对来源并整理完整课程笔记"
+  default_prompt: "使用 $buaa-classroom-summarizer 提取指定北航课次的完整转写与匹配课件，确认本节教学特点，结合讲解、题目和图像撰写可独立学习的笔记，并复核当前版本。"
 
 policy:
   allow_implicit_invocation: true

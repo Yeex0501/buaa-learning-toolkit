@@ -1,7 +1,7 @@
 interface:
   display_name: "Obsidian Course Vault"
-  short_description: "把课程回放沉淀成 Obsidian 课程库"
-  default_prompt: "Use $obsidian-course-vault to turn course replay artifacts into an Obsidian course vault."
+  short_description: "按教学特点结合讲解与课件，复核笔记并维护 Obsidian 课程库"
+  default_prompt: "使用 $obsidian-course-vault 按本节教师、章节和教学形式整合完整讲解与匹配课件，撰写 Obsidian 学习笔记，通过当前版本全文复核后更新课程进度与事务。"
 
 policy:
   allow_implicit_invocation: true
