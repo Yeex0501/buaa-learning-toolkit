@@ -160,6 +160,8 @@ Reviewer implementation detail:
 - If subagents are not permitted by active instructions, run a separate reviewer pass in the main agent, write `final_note_review_result.json`, and ensure `reviewed_note_sha256` matches `final_note_review_input.json`.
 - Do not rerun review for an unchanged note when an existing `final_note_review_result.json` already passes for the same hash.
 
+Read the companion [learning-prose and scoped-review contract](../../obsidian-course-vault/references/lesson-authoring-and-review.md) for existing-note revisions. Record actual source reads, visual checks and editorial scope. A hash-matched prior source review may support an editorial revision only with the documented unchanged-source and fully reviewed-diff evidence chain; file existence or format checks alone are not a content pass.
+
 Reviewer decisions:
 
 - `pass`: the note faithfully covers the transcript, handles course-domain substance, preserves supported affairs/emphasis, and is safe to present as final.
@@ -172,7 +174,7 @@ Absence is not failure. Missing homework, exam, grading, or deadline information
 
 - Perform a course-alignment check before accepting the rewrite as final.
 - Correct obvious ASR/OCR term errors when the course context makes the intended term clear.
-- Keep the lesson time axis visible. Each final section should keep a packet time range or a coarse `MM:SS-MM:SS` marker.
+- Keep concise source-labelled anchors beside major themes, examples and important requirements. Continuous content may share an anchor; use `HH:MM:SS` after an hour. Organize learning prose by reasoning, and keep capture offsets and coverage accounting outside the note.
 - Keep math as `$...$` or `$$...$$` only. Do not wrap formulas in backticks.
 - Resolve the evidence-scoped source policy and teaching modules before authoring; use the companion obsidian-course-vault teaching-profiles reference. Reconcile full transcript and matching courseware coverage according to that profile.
 - Only mark a lesson final when course-transcript coverage and summary coverage both pass.
@@ -186,7 +188,7 @@ When writing the final student-facing Markdown note from a semantic packet:
 - You are writing the finished note, not a seed note, diagnostic note, or instruction to a future organizer.
 - Read the full `transcript.txt` before writing. Use `semantic_rebuild_input.json` only as metadata, time anchors, and artifact index.
 - Do not expose evidence snippets, candidate phrases, OCR fragments, raw ASR lines, or internal workflow notes.
-- Every major time block should explain what teaching move happened: definition, model, argument, proof, example, comparison, case discussion, policy explanation, teacher comment, assignment, exam arrangement, or class logistics.
+- Cover the substantive content of every major teaching block. Organize learning prose by its reasoning or operation sequence; keep time-block coverage accounting outside the note.
 - Capture high-value classroom signals: exams, homework, deadlines, submission format, grading weight, reading requirements, teacher-emphasized key points, repeatedly stressed phrases, formulas, theorems, definitions, examples, and common mistakes.
 - If the teacher explicitly says something is important, likely to be tested, easy to confuse, often wrong, or needs review after class, preserve it in the note.
 - If transcript evidence is weak, write the item under `待核对` instead of turning it into a confident conclusion.

@@ -7,6 +7,8 @@ description: Build and maintain a semester-long Obsidian course vault with cours
 
 Use this skill when the user wants long-term course notes in Obsidian.
 
+For writing, revising or reviewing notes, also read [references/lesson-authoring-and-review.md](references/lesson-authoring-and-review.md) completely. It defines numbered reasoning, classroom-demonstration reconstruction, image verification and evidence-scoped review.
+
 Assume commands run from this skill root. Otherwise use the absolute path to `scripts/`.
 
 ## Core Boundary
@@ -198,7 +200,7 @@ The semantic packet must not contain user-facing seed prose such as `seed_bullet
 Finalization requires both gates on the current Markdown bytes:
 
 - `scripts\validate_final_note.py` passes.
-- The independent reviewer returns `decision=pass`, `finalization_allowed=true`, and `reviewed_note_sha256` equal to `final_note_review_input.json` `note.sha256`.
+- The separate reviewer pass returns `decision=pass`, `finalization_allowed=true`, and `reviewed_note_sha256` equal to `final_note_review_input.json` `note.sha256`. The result records its actual review scope, sources and images inspected. Existing-note editorial revisions may reuse a hash-verified source baseline only under the evidence-chain conditions in `lesson-authoring-and-review.md`.
 
 If the note changes after either gate, both gate results are invalid and must be rerun. Do not update course overview, trackers, or graph growth from an outdated review.
 
@@ -223,7 +225,7 @@ When writing the formal Obsidian lesson note from a semantic packet:
 - You are writing the finished note, not a seed note, diagnostic note, or instruction to a future organizer.
 - Read the full `transcript.txt` before writing. Use `semantic_rebuild_input.json` only as metadata, time anchors, and artifact index.
 - Do not expose evidence snippets, candidate phrases, OCR fragments, raw ASR lines, or internal workflow notes.
-- Every major time block should explain what teaching move happened: definition, model, argument, proof, example, comparison, case discussion, policy explanation, teacher comment, assignment, exam arrangement, or class logistics.
+- Cover the substantive content of every major teaching block. Organize the prose by the subject's reasoning or operation sequence; keep time-block coverage in the external record.
 - Capture high-value classroom signals: exams, homework, deadlines, submission format, grading weight, reading requirements, teacher-emphasized key points, repeatedly stressed phrases, formulas, theorems, definitions, examples, and common mistakes.
 - If the teacher explicitly says something is important, likely to be tested, easy to confuse, often wrong, or needs review after class, preserve it in the note.
 - If transcript evidence is weak, write the item under `待核对` instead of turning it into a confident conclusion.
@@ -301,7 +303,7 @@ Protect lessons already marked as semantic rebuild completions from silent overw
 - Never link internal artifacts from public outputs. User-facing placeholder text must also avoid process language such as "agent review", "candidate", or "semantic rebuild".
 - Ensure Obsidian ignores legacy internal workflow paths such as `.course-internal`, `semantic_rebuild`, and `final_note_review`, but do not rely on ignore filters as the boundary. New `final_note_review` packets must live outside the vault.
 - Keep concept links visible in the note body, not only in frontmatter.
-- Keep visible time references in final lesson sections. Time references are a hard gate: write replay-locatable timestamp ranges such as `时间参考：约 \`03:29-18:58\`` or, after the first hour, `时间参考：约 \`01:05:31-01:23:21\``. Never write `01:20-01:39` to mean the 80th to 99th classroom minute; after one hour, use `HH:MM:SS`. Time ranges must be monotone in note order and should be long enough to represent a real major lesson section.
+- Keep concise, source-labelled time anchors beside major themes, examples and important requirements. Continuous content may share an anchor. Use `HH:MM:SS` after one hour. Keep capture offsets and production timelines outside the learning prose. Chronological ranges must be monotone within the same source; conceptual comparisons across moments or sources use separately labelled anchors rather than a misleading continuous range.
 - Keep math as `$...$` or `$$...$$` only.
 - Keep graph-growth rules internal to the semantic packet. Do not expose helper rule notes as vault content.
 - Keep course pages concept-centric. Lesson pages support the graph; they should not become the graph itself.

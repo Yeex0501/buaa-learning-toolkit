@@ -39,5 +39,17 @@ class ProfileTests(unittest.TestCase):
         old=copy.deepcopy(self.doc)
         resolve_profile(self.doc,{'lesson_id':'123'})
         self.assertEqual(old,self.doc)
+    def test_requirements_do_not_share_mutable_module_lists(self):
+        first=resolve_profile(self.doc,{'lesson_id':'123','teacher':'A'})
+        original=list(first['requirements']['modules']['quantitative'])
+        first['requirements']['modules']['quantitative'].clear()
+        second=resolve_profile(self.doc,{'lesson_id':'123','teacher':'A'})
+        self.assertEqual(second['requirements']['modules']['quantitative'],original)
+    def test_lab_and_quantitative_modules_compose_per_scope(self):
+        self.doc['scopes'][0]['modules']=['lab-procedure','quantitative']
+        result=resolve_profile(self.doc,{'lesson_id':'123','teacher':'A'})
+        self.assertEqual(set(result['requirements']['modules']),{'lab-procedure','quantitative'})
+        self.assertEqual(result['status'],'confirmed_for_scope')
+        self.assertEqual(resolve_profile(self.doc,{'lesson_id':'123','teacher':'B'})['status'],'needs_confirmation')
 
 if __name__=='__main__': unittest.main()
