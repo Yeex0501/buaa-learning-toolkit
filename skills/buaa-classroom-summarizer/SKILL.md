@@ -19,7 +19,7 @@ Use deterministic scripts for authentication, extraction, replay diagnosis, cach
 python scripts\extract_buaa_classroom.py "<livingroom-url>" --output-dir "<output-dir>"
 python scripts\collect_buaa_course_replays.py "<coursedetail-url>" --output-dir "<output-dir>"
 python scripts\extract_buaa_spoc_files.py "<livingroom-url>" --output-dir "<output-dir>" --download-extensions ".ppt,.pptx"
-python scripts\extract_buaa_spoc_files.py --day "2026-09-07" --course-title "生物信息学" --output-dir "<output-dir>" --download-extensions ".ppt,.pptx"
+python scripts\extract_buaa_spoc_files.py --day "<YYYY-MM-DD>" --course-title "<course-title>" --output-dir "<output-dir>" --download-extensions ".ppt,.pptx"
 ```
 
 Do not ask for a SPOC course-files URL when classroom metadata can derive it. Use an explicit `--spoc-url` only when a course uses a nonstandard identifier or automatic discovery was tested and failed.
