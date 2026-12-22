@@ -31,3 +31,7 @@ Before preparing or reviewing notes, read [teaching-profiles.md](../obsidian-cou
 Select audio by intelligibility after comparing available tracks; select slide images from matching original pages or the PPT stream. Teacher video is required for boards, handwriting and equipment. Missing original courseware is recorded without stopping supported audio work. Never claim to have read unavailable materials. Store the effective profile in the semantic packet and use it in final-note review.
 
 Before writing or revising student-facing notes, read [lesson-authoring-and-review.md](../obsidian-course-vault/references/lesson-authoring-and-review.md) completely. Use numbered reasoning where it improves comprehension, reconstruct actual classroom operations from screen/audio evidence, and record the real source, editorial and visual review scope. Generated prompts carry these requirements into both writing and review.
+
+## Reliable SPOC batch checks
+
+For multi-course file inventories, use `scripts/spoc_batch.cjs` with external configuration and follow the SPOC reference. Verify authentication, complete pagination, individual downloads and vault publication separately.

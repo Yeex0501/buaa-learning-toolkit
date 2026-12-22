@@ -29,3 +29,26 @@ Use the confirmed lesson-level source policy from `teaching-profile.json`. When 
 - Preserve source definitions and complete mechanism/process chains with supported causal explanations.
 - Verify version and page identity. Use the classroom PPT stream for a page that differs from the supplied file; retain teacher views for handwriting and equipment.
 - Record unavailable materials and evidence limits explicitly. Claims of courseware coverage require actually reading the relevant source pages.
+
+## Complete batch inventory and download recovery
+
+Run `node scripts/spoc_batch.cjs <output-directory> <config.json>` with Node.js 20+ and an installed Playwright runtime. Keep configuration, authenticated browser profiles, raw table responses and downloads outside the skill and repository. The output directory must be beneath an existing `work_root`; its immediate parent must exist. Reuse one browser-profile owner at a time.
+
+Configuration fields:
+
+- `work_root`: existing directory containing prior run folders and their `spoc-all-pages.json` manifests.
+- `targets_manifest`: JSON array of verified `{course, url}` entries. Confirm the current term and course identity against course configs before reusing routes. Record courses without a verified route separately.
+- `profile_dir`: dedicated authenticated Chromium profile.
+- Optional: `browser_channel` (default `chrome`), `playwright_module` (module path), `proxy_mode` (`direct` by default, or `system`), `download_timeout_ms` (default 300000), `exclude_download_names` (array).
+
+Start at the SPOC homepage, then verify the course title, real file table and successful file-list response. For recovery orchestration, `scripts/auth_recovery.cjs` exports `recover(adapter, continuation, report)`: the adapter supplies `open(visible)`, `sleep()` and a session with `closed()`, `check()`, `persist()` and `close()`. Checks return `authenticated`, `login_required` or `permission_denied`; network or table-verification errors throw. A visible login window waits until authentication or window closure, without requiring a chat acknowledgement. Close the profile before invoking the continuation. Run independent sites separately. Authentication verification errors and subsequent `material_check_error` are distinct states.
+
+SPOC may receive an entire file through a page request before emitting a browser download event. Allow the bounded download interval for this preparation stage as well as file saving. A short navigation timeout is not an appropriate download-event timeout. Validate file signatures before accepting downloads, cancel timed-out transfers, and retain per-file errors for retry.
+
+The worker records each table row before attempting a download. One failed transfer becomes `download_status=retry_pending`; remaining rows, pages and courses continue. Match the exact filename and its occurrence within its own table row. Use the exposed download button: raw permission fields may contain strings or identifiers. `no_row_download_button` means the row has no download control; preserve it for permitted preview/batch-download review. It does not establish that the file is absent.
+
+`all_pages_checked=true` requires verified page advancement, a stable total and an exact observed-row count. Repeated file IDs can be legitimate table rows; report row count separately from unique material count. Cache reuse requires course URL, file ID, filename, size, upload timestamp and current byte hash to match a complete prior inventory. Store different material identities in separate directories even when names match. Do not use a partial inventory as a complete baseline. A transient page-navigation error receives one retry; persistent errors remain course-specific.
+
+`authenticated_files` describes the verified table. Inspect `pending_downloads`, `no_row_download_button` and `listed_only` entries independently. Table completion and successful local downloads do not imply vault publication. Keep publication and content-review records separate. Update notes only from verified, source-matched material.
+
+Run `node --test tests/spoc_batch.test.cjs tests/auth_recovery.test.cjs` from this component and the repository's `python scripts/run_tests.py`. After a workflow change, exercise authenticated multi-page tables and inspect downloaded bytes and outstanding per-file states before reporting live success.
