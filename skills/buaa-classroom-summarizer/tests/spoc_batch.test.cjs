@@ -2,7 +2,31 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const {attempt,completeTable,cached,identity,openTable}=require('../scripts/spoc_batch.cjs');
 const fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto');
 const {outputDirectory,validateBytes,saveDownload}=require('../scripts/spoc_batch.cjs');
-const {main}=require('../scripts/spoc_batch.cjs');
+const {main,toolbarDownload}=require('../scripts/spoc_batch.cjs');
+function selectionFixture({disabled=false,other=0}={}){
+ let checked=false,clicks=0;
+ const box={count:async()=>1,isEnabled:async()=>!disabled,isChecked:async()=>checked};
+ const tr={getByRole:()=>box,locator:()=>({click:async()=>{checked=!checked;}})};
+ const page={
+  locator:()=>({count:async()=>Number(checked)+other}),
+  getByRole:()=>({waitFor:async()=>{},isEnabled:async()=>true,click:async()=>{clicks++;}}),
+  waitForEvent:async()=>{throw Error('transfer interrupted');}
+ };
+ return {tr,page,state:()=>({checked,clicks})};
+}
+test('toolbar only acts on one enabled, unambiguous selection',async()=>{
+ const a=selectionFixture({disabled:true}),f={};
+ await toolbarDownload(a.page,a.tr,f,null,{});
+ assert.equal(f.download_status,'selection_unavailable');assert.equal(a.state().clicks,0);
+ const b=selectionFixture({other:1});
+ await assert.rejects(toolbarDownload(b.page,b.tr,{},null,{}),/Existing selection/);
+ assert.equal(b.state().clicks,0);
+});
+test('toolbar unchecks the selected row after a failed download',async()=>{
+ const a=selectionFixture();
+ await assert.rejects(toolbarDownload(a.page,a.tr,{},null,{}),/interrupted/);
+ assert.deepEqual(a.state(),{checked:false,clicks:1});
+});
 test('one failed download preserves entry and permits next file',async()=>{const a={},b={};assert.equal(await attempt(a,async()=>{throw new Error('timeout')}),false);assert.equal(a.download_status,'retry_pending');assert.equal(await attempt(b,async()=>{b.download_status='downloaded'}),true);assert.equal(b.download_status,'downloaded');});
 test('duplicate resource rows count toward platform total',()=>{assert.equal(completeTable([{id:'a'},{id:'a'}],2),true);assert.equal(completeTable([{id:'a'}],2),false);});
 test('same filename with changed upload or identity is not same material',()=>{const a={id:'1',filename:'x.pdf',size:'1MB',uploaded_at:'date1'};assert.notEqual(identity(a),identity({...a,uploaded_at:'date2'}));assert.notEqual(identity(a),identity({...a,id:'2'}));});

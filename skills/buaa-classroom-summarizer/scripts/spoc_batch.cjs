@@ -18,6 +18,7 @@ function validateBytes(bytes,filename){
  const prefix=bytes.subarray(0,512).toString('utf8').trimStart();
  if(/^(<!doctype|<html|\{\s*"(?:code|error|message)")/i.test(prefix))throw Error('download returned an error document');
  const ext=path.extname(filename).toLowerCase();
+ if(ext==='.mp4'&&bytes.subarray(4,8).toString()!=='ftyp')throw Error('MP4 signature mismatch');
  if(ext==='.pdf'&&!bytes.subarray(0,1024).includes(Buffer.from('%PDF-')))throw Error('PDF signature mismatch');
  if(['.pptx','.docx','.zip'].includes(ext)&&bytes.subarray(0,2).toString()!=='PK')throw Error('ZIP container signature mismatch');
  if(['.ppt','.doc'].includes(ext)&&bytes.subarray(0,8).toString('hex')!=='d0cf11e0a1b11ae1')throw Error('Office container signature mismatch');
@@ -28,6 +29,40 @@ async function saveDownload(item,dest,timeout=300000){
   await Promise.race([item.saveAs(dest),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('download transfer timeout')),timeout);})]);
   validateBytes(fs.readFileSync(dest),dest);
  }catch(e){await item.cancel().catch(()=>{});throw e;}finally{clearTimeout(timer);}
+}
+async function toolbarDownload(page,tr,f,folder,config){
+ const box=tr.getByRole('checkbox'), selected=page.locator('tbody input:checked');
+ if(await box.count()!==1 || !await box.isEnabled()){
+  f.download_status='selection_unavailable';return;
+ }
+ if(await selected.count() || await box.isChecked())throw Error('Existing selection');
+ const toggle=tr.locator('label.ivu-checkbox-wrapper');
+ const timeout=config.download_timeout_ms || 300000;
+ try{
+  await toggle.click({timeout:5000});
+  if(!await box.isChecked() || await selected.count()!==1)throw Error('Ambiguous toolbar selection');
+  const button=page.getByRole('button',{name:/下载/});
+  await button.waitFor({state:'visible',timeout:5000});
+  if(!await button.isEnabled()){f.download_status='selection_unavailable';return;}
+  const [item]=await Promise.all([
+   page.waitForEvent('download',{predicate:d=>d.suggestedFilename()==='课程文件.zip',timeout}),
+   button.click({timeout:5000})
+  ]);
+  const tmp=fs.mkdtempSync(path.join(folder,'selection-'));
+  const archive=path.join(tmp,'bundle.zip'),dest=path.join(tmp,'file',f.filename);
+  fs.mkdirSync(path.dirname(dest));
+  await saveDownload(item,archive,timeout);
+  const result=require('node:child_process').spawnSync(config.python || 'python',
+   ['-X','utf8',path.join(__dirname,'spoc_single_file.py'),archive,dest],
+   {encoding:'utf8',timeout,windowsHide:true});
+  if(result.error)throw result.error;
+  if(result.status!==0)throw Error(result.stderr.trim() || 'Invalid toolbar archive');
+  validateBytes(fs.readFileSync(dest),dest);
+  fs.unlinkSync(archive);
+  f.downloaded_path=dest;f.sha256=hash(dest);f.download_status='downloaded';f.downloadable=true;
+ }finally{
+  if(await box.isChecked())await toggle.click({timeout:5000});
+ }
 }
 async function openTable(page,url){
  let last;
@@ -71,14 +106,18 @@ async function main(out,config,browserAPI){
      f.downloadable=(await tr.count())===1&&(await button.count())===1;
      const old=cached(f,[...result.files.slice(0,-1),...previous]);f.cache_status=old?'verified_cached_bytes':previous.some(p=>identity(f)===identity(p))?'known_identity':'new_or_changed';
      if(old){f.downloaded_path=old.downloaded_path;f.sha256=old.sha256;f.download_status='cached';continue;}
-     if(!f.downloadable){f.download_status='no_row_download_button';continue;}
-     if(!/\.(pdf|pptx?|docx?|zip|r|txt|csv|tsv)$/i.test(f.filename)||(config.exclude_download_names || []).includes(f.filename)){f.download_status='listed_only';continue;}
+     f.download_method=f.downloadable?'row':'toolbar';
+     const video=config.include_videos===true && /\.mp4$/i.test(f.filename);
+     if((!video&&!/\.(pdf|pptx?|docx?|zip|r|txt|csv|tsv)$/i.test(f.filename))||(config.exclude_download_names || []).includes(f.filename)){f.download_status='listed_only';continue;}
      const repeated=result.files.slice(0,-1).find(p=>identity(p)===identity(f)&&p.download_status==='retry_pending');
      if(repeated){f.download_status='retry_pending';f.download_error=repeated.download_error;continue;}
      await attempt(f,async()=>{
+      if(!f.filename || /[\\/:]/.test(f.filename) || path.basename(f.filename)!==f.filename)throw Error('Invalid material filename');
+      if(await tr.count()!==1)throw Error('File row not found');
+      const slot=crypto.createHash('sha256').update(identity(f)).digest('hex').slice(0,20),folder=path.join(dir,slot);fs.mkdirSync(folder,{recursive:true});
+      if(!f.downloadable)return toolbarDownload(page,tr,f,folder,config);
       const waiting=page.waitForEvent('download',{predicate:item=>item.suggestedFilename()===f.filename,timeout:config.download_timeout_ms || 300000});waiting.catch(()=>{});
       await button.click({timeout:10000});const item=await waiting;
-      const slot=crypto.createHash('sha256').update(identity(f)).digest('hex').slice(0,20),folder=path.join(dir,slot);fs.mkdirSync(folder,{recursive:true});
       const dest=path.join(folder,path.basename(f.filename));await saveDownload(item,dest,config.download_timeout_ms || 300000);
       f.downloaded_path=dest;f.sha256=hash(dest);f.download_status='downloaded';
      });
@@ -97,4 +136,4 @@ async function main(out,config,browserAPI){
  }finally{await ctx.close();}return results;
 }
 if(require.main===module)main(process.argv[2],read(process.argv[3])).catch(e=>{console.error(e.name+': '+e.message.split('\n')[0]);process.exitCode=1;});
-module.exports={identity,cached,attempt,completeTable,openTable,outputDirectory,validateBytes,saveDownload,main};
+module.exports={identity,cached,attempt,completeTable,openTable,outputDirectory,validateBytes,saveDownload,toolbarDownload,main};
