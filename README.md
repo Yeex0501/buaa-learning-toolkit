@@ -22,7 +22,7 @@
 ## 2. 下载与安装依赖
 
 ```powershell
-git clone https://github.com/Yeex0501/buaa-learning-toolkit.git
+git clone https://github.com/Yiiixiii/buaa-learning-toolkit.git
 cd buaa-learning-toolkit
 pwsh -File scripts/setup.ps1
 ```
