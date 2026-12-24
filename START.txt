@@ -1,4 +1,8 @@
-请使用 BUAA Learning Toolkit 整理我指定的课程。完整流程见 skills/obsidian-course-vault/references/course-workflow.md。
+先读取 AGENTS.md。根据交付目标从仓库根目录运行对应入口，核实 package_ok，再读取输出列出的技能和规范。
+
+开卷考试资料、打印分册、题干反查或更新索引：python -I -B start.py --exam。按 read、workflow、build_guide 完成来源清点、章节写作、分册、三类索引与逐页验收。可直接使用本地材料。两种交付都需要时先核实课堂材料，再制作分册。
+
+课堂笔记：完整流程见 skills/obsidian-course-vault/references/course-workflow.md。
 
 核对课次和已有进度 → 补齐转写并对齐课件、板书与演示 → 通读全课，按教师提出和解决问题的顺序分层写作 → 对照来源单独复核 → 写入 Obsidian，更新课程总览并回读验证。逐节处理到我指定的交付阶段，保留我的编辑。
 

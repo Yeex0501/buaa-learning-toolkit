@@ -1,5 +1,7 @@
 # 使用指南
 
+制作或续编纸质开卷资料：在根目录运行 `python -I -B start.py --exam`。按[开卷资料](../skills/open-book-exam-kit/SKILL.md)执行；[制作指南](../skills/open-book-exam-kit/references/printing.md)中的相对命令从该技能目录运行。以下为回放和课堂笔记流程。
+
 先读[从课堂到 Obsidian 的核心流程](../skills/obsidian-course-vault/references/course-workflow.md)。下文按实际操作列出脚本和输入输出。整理并入库时，脚本准备好材料后，助手接着完成第 4—7 节。
 
 所有命令从仓库根目录执行。先按 README 安装环境，再替换示例中的课程 URL、名称、课次 ID 和本机路径。

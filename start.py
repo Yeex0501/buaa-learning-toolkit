@@ -9,18 +9,20 @@ import sys
 ROOT = Path(__file__).resolve().parent
 REPLAY = "skills/buaa-classroom-summarizer"
 VAULT = "skills/obsidian-course-vault"
+EXAM = "skills/open-book-exam-kit"
 ENTRIES = [f"{name}/SKILL.md" for name in (REPLAY, VAULT)]
-BUNDLE = "24289221cfb397c69becb8aa6527c1c28c54fc0f3454c8396c7464ef3efe61ff"
+BUNDLE = "292e667e93ad132a0918af91f6c4f74b164ea668eda1127a7bb9b6ea6c923f32"
 
 
 def fingerprint(root):
     """Detect mixed copies across Git and ZIP checkouts, allowing CRLF conversions."""
     files = ["START.txt", "AGENTS.md", "README.md", "docs/WORKFLOW.md", "requirements.txt", *ENTRIES]
-    for name in (REPLAY, VAULT):
+    files.append(f"{EXAM}/SKILL.md")
+    for name in (REPLAY, VAULT, EXAM):
         files.extend([f"{name}/agents/openai.yaml", f"{name}/requirements.txt"])
         for folder in ("scripts", "references", "assets"):
             for path in (root / name / folder).glob("*"):
-                if path.suffix.lower() in {".md", ".py", ".cjs", ".css"}:
+                if path.suffix.lower() in {".md", ".py", ".cjs", ".css", ".tex", ".json", ".txt"}:
                     files.append(path.relative_to(root).as_posix())
     digest = hashlib.sha256()
     for rel in sorted(files):
@@ -31,13 +33,22 @@ def fingerprint(root):
     return digest.hexdigest()
 
 
-def preflight(root, course=None):
+def preflight(root, course=None, exam=False):
     try:
         actual = fingerprint(root)
     except (ValueError, OSError):
         return {"status": "incomplete_package", "action": "请重新解压完整工具包到独立目录。"}
     if actual != BUNDLE:
-        return {"status": "version_mismatch", "action": "请核对同一版本的两个技能、脚本和规范。"}
+        return {"status": "version_mismatch", "action": "请核对同一版本的技能、脚本、模板和规范。"}
+    if exam:
+        return {
+            "status": "package_ok", "bundle": actual[:12], "mode": "exam",
+            "read": [str(root / "AGENTS.md"), str(root / EXAM / "SKILL.md")],
+            "workflow": str(root / EXAM / "references/authoring.md"),
+            "build_guide": str(root / EXAM / "references/printing.md"),
+            "script": str(root / EXAM / "scripts/exam.py"),
+            "materials": str(course) if course else None,
+        }
     result = {
         "status": "package_ok", "bundle": actual[:12],
         "read": [str(root / path) for path in ["AGENTS.md", *ENTRIES]],
@@ -63,13 +74,14 @@ def preflight(root, course=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exam", action="store_true", help="开卷考试资料（可直接使用本地材料）")
     parser.add_argument("--course-dir", type=Path, help="已有课程目录（包含 course-config.json）")
     args = parser.parse_args()
-    report = preflight(ROOT, args.course_dir)
+    report = preflight(ROOT, args.course_dir, args.exam)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if report["status"] != "package_ok":
         return 1
-    if args.course_dir and report["course"]["status"] != "candidate":
+    if not args.exam and args.course_dir and report["course"]["status"] != "candidate":
         return 2
     return 0
 

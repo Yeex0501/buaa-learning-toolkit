@@ -24,7 +24,7 @@ def main():
     work = ROOT / "work"
     work.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="tests-", dir=work) as temp:
-        for name in ("buaa-classroom-summarizer", "obsidian-course-vault"):
+        for name in ("buaa-classroom-summarizer", "obsidian-course-vault", "open-book-exam-kit"):
             print(f"Running tests: {name}", flush=True)
             result = subprocess.run(
                 [sys.executable, "-c", BOOTSTRAP, str(Path(temp) / name / "home"),

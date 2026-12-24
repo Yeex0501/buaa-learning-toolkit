@@ -1,0 +1,17 @@
+\documentclass[UTF8,fontset=fandol,a4paper,zihao=-4]{ctexart}
+\usepackage[margin=16mm,top=19mm,bottom=18mm,headheight=15pt,headsep=5mm,footskip=10mm]{geometry}
+\usepackage{amsmath,amssymb,bm,booktabs,array,longtable,graphicx,fancyhdr,needspace}
+\usepackage[unicode,hidelinks]{hyperref}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small @COURSE@}\fancyhead[R]{\small @VOLUME@}
+\fancyfoot[C]{\small\textsf{@CODE@ / \thepage}}
+\setlength\parindent{0pt}\setlength\parskip{3pt}
+\setlength\tabcolsep{4pt}\renewcommand{\arraystretch}{1.2}
+\linespread{1.08}\raggedbottom
+\setlength\emergencystretch{2em}
+\ctexset{section={format=\raggedright\Large\bfseries,beforeskip=6pt,afterskip=4pt},
+subsection={format=\raggedright\large\bfseries,beforeskip=9pt,afterskip=3pt}}
+\begin{document}
+\setlength\abovedisplayskip{5pt}\setlength\belowdisplayskip{5pt}
+@BODY@
+\end{document}

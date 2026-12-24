@@ -1,2 +1,3 @@
 -r skills/buaa-classroom-summarizer/requirements.txt
 -r skills/obsidian-course-vault/requirements.txt
+-r skills/open-book-exam-kit/requirements.txt

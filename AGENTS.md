@@ -1,5 +1,7 @@
 # 课程任务与项目维护
 
+请求开卷考试资料、按题干反查或打印分册时，运行 `python -I -B start.py --exam`，执行[开卷考试资料](skills/open-book-exam-kit/SKILL.md)。本地材料可独立制作；课次笔记与章节分册分别验收。
+
 ## 课程整理主流程
 
 整理课程时，先读[核心流程](skills/obsidian-course-vault/references/course-workflow.md)，配合[课堂回放](skills/buaa-classroom-summarizer/SKILL.md)与[课程笔记](skills/obsidian-course-vault/SKILL.md)执行。识别课次与已有进度，按课堂时间对齐语音、课件、板书和演示。完整阅读来源后，以教师实际解决问题的顺序写作。复核当前版本，再发布、回读并更新按日期排列的课程总览。
@@ -10,7 +12,7 @@
 
 ## 项目维护约定
 
-- 两个组件保持在 skills/ 下的相邻目录；从仓库根目录运行命令时使用完整组件路径。
+- 三个组件保持在 skills/ 下的相邻目录；从仓库根目录运行命令时使用完整组件路径。
 - 修改前阅读相关组件的 SKILL.md；课堂资料任务按说明加载 references。
 - 课程笔记保留来源证据、完整材料阅读、课堂时间定位、格式校验和当前哈希内容审核。
 - 个人笔记、登录会话和运行材料在独立目录维护，审核包位于 Obsidian 库外。

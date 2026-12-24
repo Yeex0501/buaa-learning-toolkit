@@ -1,10 +1,16 @@
 # BUAA Learning Toolkit
 
-用于提取北航课堂回放和 SPOC 课件，并配合 AI 助手整理 Obsidian 课程笔记。本仓库包含两个配套技能：`buaa-classroom-summarizer` 和 `obsidian-course-vault`。
+用于提取北航课堂回放和 SPOC 课件，并配合 AI 助手整理 Obsidian 课程笔记。还可以直接从本地课程材料制作纸质开卷考试资料。
 
-**目标是让学生沿着老师的思路重走一堂课。** 从课程总览点进课次，只读标题就能看见这堂课解决问题的顺序；展开任一小节，就能查到条件、原图、教师的解释、推导和结论。
+## 制作开卷考试资料
+
+把仓库链接、课程材料和输出目录交给助手，说明：“请从 START.txt 走开卷资料流程，按章节制作理论和实验分册，完整展开例题，生成三类索引，逐页核对打印效果。”
+
+运行 `python -I -B start.py --exam`，按[开卷技能](skills/open-book-exam-kit/SKILL.md)和[制作指南](skills/open-book-exam-kit/references/printing.md)执行。支持根据题干、已知条件和所求反查具体例题与打印页，按需生成六页合印。可只安装该技能的 Python 依赖、XeLaTeX 和 Poppler；本地材料可独立使用。
 
 ## 整理一门课
+
+从课程总览点进课次，只读标题就能看见这堂课解决问题的顺序；展开任一小节，就能查到条件、原图、教师的解释、推导和结论。
 
 [完整核心流程](skills/obsidian-course-vault/references/course-workflow.md)是课堂回放和 Obsidian 两个技能共用的工作方法。受托整理并入库时，逐节执行到回读验收：
 
@@ -19,11 +25,11 @@
 
 ## 开始使用
 
-把[启动说明](START.txt)、课程范围和目标库交给助手。使用[完整源码包](https://github.com/Yiiixiii/buaa-learning-toolkit/archive/refs/heads/main.zip)或下方 Git 命令取得两个配套技能。环境、命令和验收步骤见[使用指南](docs/WORKFLOW.md)。
+把[启动说明](START.txt)、课程范围和目标库交给助手。使用[完整源码包](https://github.com/Yiiixiii/buaa-learning-toolkit/archive/refs/heads/main.zip)或下方 Git 命令取得三个技能。环境、命令和验收步骤见[使用指南](docs/WORKFLOW.md)。
 
 ## 1. 准备环境
 
-以下命令以 Windows 为例，需要：
+以下命令以 Windows 上的北航课堂采集与 Obsidian 笔记为例，需要：
 
 - Python 3.12、PowerShell 7 和 Git。
 - Chrome 或 Edge，以及有权访问目标课程的北航账号。
@@ -54,8 +60,9 @@ pwsh -File scripts/setup.ps1
 
 - [课堂资料提取技能](skills/buaa-classroom-summarizer/SKILL.md)
 - [Obsidian 课程库技能](skills/obsidian-course-vault/SKILL.md)
+- [开卷考试资料技能](skills/open-book-exam-kit/SKILL.md)
 
-也可以将这两个技能目录安装到助手配置的技能目录中，保持两者位于同一个父目录下。安装位置以所用助手的配置为准；本仓库的 `setup.ps1` 负责 Python 依赖，不负责注册技能。
+也可以将这三个技能目录安装到助手配置的技能目录中，保持它们位于同一个父目录下。安装位置以所用助手的配置为准；本仓库的 `setup.ps1` 负责 Python 依赖，不负责注册技能。
 
 ## 4. 提供课程信息并开始整理
 
@@ -112,7 +119,7 @@ pwsh -File scripts/setup.ps1
 | --- | --- |
 | 登录失效 | 在提取命令中使用 `--browser-runtime-auth --browser-channel auto`，按浏览器提示登录 |
 | 回放正常但课件无法访问 | 单独完成 SPOC 登录，再核对课程名称和文件列表 |
-| 安装后助手没有读取技能 | 提供实际 `SKILL.md` 路径，让助手读取；检查两个技能目录是否相邻 |
+| 安装后助手没有读取技能 | 提供实际 `SKILL.md` 路径，让助手读取；检查配套技能目录是否相邻 |
 | 提取完成但还没有正式笔记 | 将整理包交给助手继续撰写和复核；材料提取是笔记流程的一部分 |
 
 ## 开发与许可

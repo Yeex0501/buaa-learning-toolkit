@@ -1,0 +1,4 @@
+interface:
+  display_name: "开卷考试资料"
+  short_description: "按章节整合课堂材料与完整例题，生成可按题干查找的打印分册和索引"
+  default_prompt: "请使用 $open-book-exam-kit 为指定课程制作或更新开卷考试资料，核对来源、例题、打印页码和黑白效果。"

@@ -6,6 +6,7 @@
 | --- | --- |
 | buaa-classroom-summarizer | BUAA 回放、转写与 SPOC 资料提取 |
 | obsidian-course-vault | Obsidian 课程笔记和知识库维护 |
+| open-book-exam-kit | 本项目编写的开卷资料规范、分册模板与打印检查 |
 
 组件的上游仓库、原始作者及许可证信息尚待核实补充。本仓库尚未提供统一的开源许可授权；复用或再分发前应确认相关组件的许可条件。
 

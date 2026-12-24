@@ -7,15 +7,16 @@ pwsh -File scripts/setup.ps1
 .\.venv\Scripts\python.exe scripts/run_tests.py
 ```
 
-运行依赖在 `requirements.txt` 中汇集两个组件的清单；`requirements-dev.txt` 增加测试依赖。
+运行依赖在 `requirements.txt` 中汇集三个组件的清单；`requirements-dev.txt` 增加测试依赖。
 
-测试运行器在独立 Python 进程中执行两个组件的测试，覆盖 unittest 类和函数式测试，并将测试主目录和临时文件隔离到 `work/` 下。GitHub Actions 使用 Python 3.12 运行同一测试入口。
+测试运行器在独立 Python 进程中执行三个组件的测试，覆盖 unittest 类和函数式测试，并将测试主目录和临时文件隔离到 `work/` 下。GitHub Actions 使用 Python 3.12 运行同一测试入口。
 
 ## 组件协作
 
 - `buaa-classroom-summarizer` 管理回放提取、SPOC 文件获取、转写诊断和整理包。
 - `obsidian-course-vault` 维护课程总览、课次和资料。
-- 两个组件保持在 `skills/` 下的相邻目录，课程库脚本按这一结构调用课堂脚本。
+- `open-book-exam-kit` 管理分册、检索与打印验收。完整打印测试需 XeLaTeX、Poppler。
+- 三个组件保持在 `skills/` 下的相邻目录，课程库脚本按这一结构调用课堂脚本。
 - 修改前阅读对应组件的 SKILL.md 和相关参考文档，代码行为与工作流说明应同步更新。
 
 ## 修改与验证
@@ -40,7 +41,7 @@ pwsh -File scripts/setup.ps1
 - 新增模块时，同步模块标识、解析器的校验与检查项、参考文档和实际行为测试。保留已有有效配置的行为；若兼容性发生变化，说明适用版本和迁移方法。
 - 检查课堂提取与课程库维护两个入口的整理包、提示，以及两个 `review_final_note.py`。有效 `teaching_profile` 应传入审核包，审核输出使用 `teaching_profile_check` 记录模块核对结果。
 
-回归测试应覆盖：精确课次命中、教师或章节变化、学期不符、日期范围越界、缺少证据、匹配歧义、未知模块、输入配置保持不变，以及整理包到审核包的配置传递。相关测试位于 [test_teaching_profile.py](skills/obsidian-course-vault/tests/test_teaching_profile.py) 和两个组件的 `tests/` 目录。已有行为测试可复用；新增行为应补充相应断言。
+回归测试应覆盖：精确课次命中、教师或章节变化、学期不符、日期范围越界、缺少证据、匹配歧义、未知模块、输入配置保持不变，以及整理包到审核包的配置传递。相关测试位于 [test_teaching_profile.py](skills/obsidian-course-vault/tests/test_teaching_profile.py) 和对应组件的 `tests/` 目录。已有行为测试可复用；新增行为应补充相应断言。
 
 ### 内容与文档一致性
 
@@ -69,6 +70,6 @@ git push
 
 ## 更新已安装技能
 
-如果 AI 助手通过单独安装的技能目录调用工具，将经过验证的改动同步到该目录，并保留两个组件的相邻布局。同步前比较目标版本；提交后的仓库版本是后续维护的依据。
+如果 AI 助手通过单独安装的技能目录调用工具，将经过验证的改动同步到该目录，并保留配套组件的相邻布局。同步前比较目标版本；提交后的仓库版本是后续维护的依据。
 
 引入第三方代码或资源时，在 [SOURCES.md](SOURCES.md) 登记上游、作者、版本和许可证，保留对应署名与权利声明。
