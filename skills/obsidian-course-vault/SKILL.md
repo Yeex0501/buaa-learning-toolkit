@@ -7,6 +7,10 @@ description: Prepare and maintain Obsidian course overviews, chronological lesso
 
 Use scripts for course structure, replay diagnosis, caching and lesson navigation. The agent reads the sources, confirms alignment, writes learning prose and reviews content.
 
+## 使用指定的工具包
+
+用户指定仓库链接或源码包时，按根目录 [START.txt](../../START.txt) 核对同一份包中的两个入口。读取本包中的参考并运行本包中的脚本。续接课程优先使用已确认的课堂来源；`start.py --course-dir` 返回的候选地址须先通过课程列表验证。仅安装了独立技能时，若用户指定了完整工具包，须先取得该包。
+
 ## 阅读版交付约定
 
 - 新库的阅读入口为 `01-Courses/<课程>/00-课程总览.md`、`课次/`、`资料/`。课程总览按日期直达课堂正文。课程配置供脚本使用。管理状态、回看线索、转写、审核和进度清单保存在指定的库外工作目录。仅按用户明确指定的既有库约定维护其他页面。

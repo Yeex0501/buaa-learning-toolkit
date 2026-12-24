@@ -8,9 +8,13 @@
 - 引入第三方代码时保留来源与权利声明，在 SOURCES.md 登记。
 - 文档面向使用者和维护者，描述当前功能、使用步骤、技术约束与验证方法。
 
+## 课程任务的启动检查
+
+按 [START.txt](START.txt) 选择用户指定的仓库或源码包。对同一份文件运行 `python -I -B start.py`，已有课程加 `--course-dir "<课程目录>"`。状态码 1 时停止并请求完整包；2 表示工具包正常但需确认课程来源。仅在实际读完输出路径中的两个技能及相关参考后报告已读取。使用本包脚本绝对路径，历史目录是资料，不是交付模板。按 [使用指南](docs/WORKFLOW.md) 先核查现有入口和缓存，再请求必要的登录操作。
+
 ## 从仓库链接开始整理
 
-收到仓库链接并受托整理课程时，先读取当前默认分支的两个入口：[课堂回放](skills/buaa-classroom-summarizer/SKILL.md) 和 [课程笔记](skills/obsidian-course-vault/SKILL.md)。按 [写作与复核规范](skills/obsidian-course-vault/references/lesson-authoring-and-review.md) 整理。使用同一版本的脚本、提示和校验器。已复制到本机的技能需要一起更新。
+收到仓库链接并受托整理课程时，先读取已验证副本的两个入口：[课堂回放](skills/buaa-classroom-summarizer/SKILL.md) 和 [课程笔记](skills/obsidian-course-vault/SKILL.md)。按 [写作与复核规范](skills/obsidian-course-vault/references/lesson-authoring-and-review.md) 整理。使用同一版本的脚本、提示和校验器。已复制到本机的技能需要一起更新。
 
 **默认交付**：每门课从 `01-Courses/<课程>/00-课程总览.md` 按日期进入 `课次/`，原件和固定配图放在 `资料/`。总览直接链接课次。概念、板书、作业和考试要求在课堂讲到的位置讲清。采集、同步、进度和复核记录保存在库外工作目录。
 

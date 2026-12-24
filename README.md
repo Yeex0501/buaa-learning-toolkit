@@ -2,6 +2,18 @@
 
 用于提取北航课堂回放和 SPOC 课件，并配合 AI 助手整理 Obsidian 课程笔记。本仓库包含两个配套技能：`buaa-classroom-summarizer` 和 `obsidian-course-vault`。
 
+## 把工具包交给 AI 助手
+
+把[启动说明](START.txt)和课程任务一起发给助手。若助手访问 GitHub 遇到证书错误，请用能正常访问的浏览器[下载完整 ZIP](https://github.com/Yiiixiii/buaa-learning-toolkit/archive/refs/heads/main.zip)，直接随任务附上。请在 Obsidian 之外的独立目录解压。启动检查只依赖 Python 标准库，课堂平台访问仍需要网络与有效登录。
+
+```powershell
+python -I -B start.py
+# 已有课程时改用下面的命令
+python -I -B start.py --course-dir "<已有课程目录>"
+```
+
+`package_ok` 表示本地组件与该包的版本一致，`bundle` 是内容指纹。检查只定位文件，助手还需按 `read` 路径实际阅读。断网时只能核实手里的版本。文件缺失或版本不匹配时换用同一份完整源码。课程状态与下一步见[使用指南](docs/WORKFLOW.md)。
+
 ## 从仓库链接开始整理
 
 收到仓库链接并受托整理课程时，先读取当前默认分支的两个入口：[课堂回放](skills/buaa-classroom-summarizer/SKILL.md) 和 [课程笔记](skills/obsidian-course-vault/SKILL.md)。按 [写作与复核规范](skills/obsidian-course-vault/references/lesson-authoring-and-review.md) 整理。使用同一版本的脚本、提示和校验器。已复制到本机的技能需要一起更新。
@@ -63,8 +75,7 @@ pwsh -File scripts/setup.ps1
 从课堂网站复制课程页或单节回放地址，提供要整理的课次、目标课程库，以及手头已有课件的路径。可直接使用以下请求：
 
 ```text
-请读取 skills/buaa-classroom-summarizer/SKILL.md 和
-skills/obsidian-course-vault/SKILL.md，并整理以下课程：
+请按仓库根目录 START.txt 验证工具包、读取两个技能，并整理以下课程：
 
 课程页面或回放地址：<URL>
 课次：<日期或 sub_id>

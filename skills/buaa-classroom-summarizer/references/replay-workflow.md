@@ -10,6 +10,8 @@ Single replay:
 python scripts\extract_buaa_classroom.py "<livingroom-url>" --output-dir "<output-dir>"
 ```
 
+For a resumed course, inspect its configured course URL and saved replay URLs first. From a complete toolkit, use the root start.py with --course-dir to recover a candidate. Verify the inventory and prior lesson identity before reusing cached work. Run the inventory from a separate external directory until matched.
+
 Course inventory, with optional extraction of available replays:
 
 ```powershell
