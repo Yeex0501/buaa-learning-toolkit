@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent
 REPLAY = "skills/buaa-classroom-summarizer"
 VAULT = "skills/obsidian-course-vault"
 ENTRIES = [f"{name}/SKILL.md" for name in (REPLAY, VAULT)]
-BUNDLE = "115d6e1df7d9df129436df8ed1e48ec2a6273c9c0c9f9d24cad13f928a26018b"
+BUNDLE = "24289221cfb397c69becb8aa6527c1c28c54fc0f3454c8396c7464ef3efe61ff"
 
 
 def fingerprint(root):
@@ -43,6 +43,7 @@ def preflight(root, course=None):
         "read": [str(root / path) for path in ["AGENTS.md", *ENTRIES]],
         "layout": ["00-课程总览.md", "课次/", "资料/"],
         "inventory_script": str(root / REPLAY / "scripts/collect_buaa_course_replays.py"),
+        "workflow": str(root / VAULT / "references/course-workflow.md"),
         "review_script": str(root / VAULT / "scripts/verify_review.py"),
         "check_script": str(root / VAULT / "scripts/check_reading_layout.py"),
     }

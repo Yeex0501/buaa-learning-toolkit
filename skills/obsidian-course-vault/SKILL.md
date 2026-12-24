@@ -7,19 +7,15 @@ description: Prepare and maintain Obsidian course overviews, chronological lesso
 
 Use scripts for course structure, replay diagnosis, caching and lesson navigation. The agent reads the sources, confirms alignment, writes learning prose and reviews content.
 
-## 使用指定的工具包
+## 课程整理主流程
 
-用户指定仓库链接或源码包时，按根目录 [START.txt](../../START.txt) 核对同一份包中的两个入口。读取本包中的参考并运行本包中的脚本。续接课程优先使用已确认的课堂来源；`start.py --course-dir` 返回的候选地址须先通过课程列表验证。仅安装了独立技能时，若用户指定了完整工具包，须先取得该包。
+受托整理或续写课堂笔记时，先完整阅读[从课堂到 Obsidian](references/course-workflow.md)。两个技能按这一份流程协作。按用户指定范围推进；已取得材料时直接接续缺少的环节。
 
-## 阅读版交付约定
+1. 核对课次和已有进度，确认教学画像；沿时间对齐完整讲授、课件、板书和演示。
+2. 通读全课后，按教师解决问题的先后组织 `## 1.`、`### 1.1`、`### 1.2`。逐页图文相随，保留原定义、原方法和推导依据。
+3. 对照来源复核全文，核验最终版本，发布后从总览回读。默认阅读范围为课程总览、课次和资料，处理记录在库外。
 
-- 新库的阅读入口为 `01-Courses/<课程>/00-课程总览.md`、`课次/`、`资料/`。课程总览按日期直达课堂正文。课程配置供脚本使用。管理状态、回看线索、转写、审核和进度清单保存在指定的库外工作目录。仅按用户明确指定的既有库约定维护其他页面。
-- 正文按课堂实际时间顺序推进。先通读全课，再将连续讲同一问题的材料归在一起。完整讲授课用 `## 1. 具体主题`、`### 1.1 子问题`、`### 1.2 方法与依据`、`## 2. 下一主题`；标题点出对象和关系。并列条件分点，连续推导逐步写依据。
-- 按实际讲授顺序配对每页图和解释，跳页、回讲也跟着老师走。沿用课堂定义、符号、参考方向和解题方法，展开相邻步骤的依据。复核时分别记录图文对应范围与原方法的来源。在复核结果中填写 `slide_pairing_check` 与 `notation_method_check` 的状态、来源定位和核对依据。填写后，从工具包根目录运行 `python skills/obsidian-course-vault/scripts/verify_review.py --note "<课次路径>" --review-dir "<本节库外复核目录>"`。
-- 以教师实际讲解为准。概念在首次使用处解释；每张固定课件图或板书图下紧接对应讲解。保留课堂原题、实际解法、强调的边界及作业考试要求。学生应能沿着原课理解每一步。教师未解答的问题保留为原题。扩展例题、答案和自测须另获用户要求。
-- 发布前核对新增文件清单与标题树，检查教师提出的问题能否在讲解处找到相应理由与结论。复用旧材料包时以本约定为准，重新生成写作与审核提示。
-- **复习与查找**：首次出现的定义和条件写在本节。按教师实际举例写出选择依据、适用情形和易混区别；例题从原图、题干到每一步所用关系、单位、方向和检验。开卷课用可搜索的小标题、关键词和就近的同类比较；闭卷课给出能独立复述的完整表述，标明教师明确的重点和考试边界。考核方式按本课证据确认。
-- 从仓库根目录执行：交付前运行 `python skills/obsidian-course-vault/scripts/check_reading_layout.py --vault-dir "<库根目录>" --course-dir "<课程绝对路径>"`，核对目录、总览链接、课次收录及正文结构。已有课程先运行一次以区分个人资料与本次生成项。新建课程的新增问题须先修正；保留旧文件和手动编辑。此检查仅覆盖结构，正文另做来源复核。
+从仓库使用时见根目录 [START.txt](../../START.txt)。下列脚本示例从本技能目录运行。
 
 Before authoring or reviewing a lesson, read these references completely:
 
@@ -56,8 +52,8 @@ Consume the script's single `replay_diagnosis` consistently:
 
 | Diagnosis | Handling |
 | --- | --- |
-| `waiting_transcript` | Keep a waiting entry for missing, empty or near-empty transcripts. |
-| `partial_transcript` | Keep a diagnostic draft and record missing coverage. |
+| `waiting_transcript` | Check audio and the available local transcription workflow. Keep a waiting entry for unresolved gaps. |
+| `partial_transcript` | Identify missing ranges and supplement from the clearest available audio. Recheck coverage before writing. |
 | `transcript_only` | Read the available transcript and course context, then apply semantic writing and review gates. |
 
 Check alignment against the confirmed course, current sources and recent course context. Record `match`, `weak_match` or `mismatch`. Administrative changes alone do not imply a content mismatch. Resolve weak evidence before publication; a mismatch remains a draft. Courseware-only reconstruction requires user authorization and an explicit source boundary.
@@ -76,6 +72,8 @@ python scripts\review_final_note.py --note "<lesson-note.md>" --semantic-input "
 ```
 
 Use the same external replay directory and one `lessons/<sub-id>/final_note_review/` per lesson for both review files. The reviewer uses the generated prompt and records actual sources, images and review scope in `final_note_review_result.json`. Use an independent reviewer only when delegation is permitted; otherwise perform a separate pass without editing the note during review.
+
+After recording the review, run `python scripts/verify_review.py --note "<lesson-note.md>" --review-dir "<external-review-dir>"`. After publishing, verify the vault copy and run `python scripts/check_reading_layout.py --vault-dir "<vault-dir>" --course-dir "<course-dir>"`. Compare with the pre-publication layout for existing courses.
 
 Passing requires `decision=pass`, `finalization_allowed=true`, and `reviewed_note_sha256` equal to both the current note hash and the review input's `note.sha256`. A changed note needs new validation and review. An unchanged note may reuse its matching certificate. Source-review reuse for editorial revisions follows the baseline evidence rules in the authoring reference; changed image content requires its own visual check.
 

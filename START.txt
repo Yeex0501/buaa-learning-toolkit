@@ -1,5 +1,5 @@
-请按 BUAA Learning Toolkit 整理我指定的课程。优先用随附的完整源码 ZIP；只有链接时，获取 https://github.com/Yiiixiii/buaa-learning-toolkit 当前 main 的完整文件。若证书验证失败且没有完整包，请先向我要源码 ZIP，暂停这次工具包任务，保留原库。不要关闭证书校验或用其他已安装技能代替。
+请使用 BUAA Learning Toolkit 整理我指定的课程。完整流程见 skills/obsidian-course-vault/references/course-workflow.md。
 
-在独立目录打开工具包，先读 AGENTS.md，再运行 python -I -B start.py；已有课程加 --course-dir "实际课程目录"。检查通过后，按输出的绝对路径完整读取 buaa-classroom-summarizer 和 obsidian-course-vault 两个 SKILL.md 及任务要求的参考文档。第一条进度报告列出 bundle 编号、实际读到的两个技能名及课程入口状态，然后继续。
+核对课次和已有进度 → 补齐转写并对齐课件、板书与演示 → 通读全课，按教师提出和解决问题的顺序分层写作 → 对照来源单独复核 → 写入 Obsidian，更新课程总览并回读验证。逐节处理到我指定的交付阶段，保留我的编辑。
 
-续接课程先核对现有配置、缓存和回放链接。有候选地址时用包内 collect_buaa_course_replays.py 先查课次列表，再核对学期、课程、日期与 sub_id。按课堂顺序分级写清问题、依据和结论，每张固定图下紧跟解释。默认只维护课程总览、课次和资料。旧目录仅作为已有资料，保留个人编辑；管理记录放库外。按仓库规范完成来源复核和交付检查。
+从仓库根目录读取 AGENTS.md，运行 python -I -B start.py；已有课程可加 --course-dir "实际课程目录"。按输出的 read、workflow 路径读取两个技能和共用流程，按任务查阅对应参考。命令与环境配置见 docs/WORKFLOW.md。

@@ -43,6 +43,8 @@ Consume the extraction script's single `replay_diagnosis` throughout the workflo
 | `partial_transcript` | Keep a diagnostic draft and identify missing coverage. |
 | `transcript_only` | Read the transcript and matching course context, then prepare semantic notes subject to the review gates. |
 
+For missing or partial speech, locate the gaps, compare accessible audio tracks and use an available, authorized local transcription workflow to fill them. Keep provenance and timing for each segment. Recheck coverage and terminology, refresh the diagnosis against the reconciled transcript, and continue into writing when supported. If coverage is still insufficient, record the specific gaps and continue with other ready lessons.
+
 Metadata, a schedule or a deck alone cannot establish a completed replay note. User-authorized courseware-only work must identify its source boundary separately. If a draft omits substantive parts of an available transcript, keep it `needs_review` until revised.
 
 ## Prepare and write a lesson

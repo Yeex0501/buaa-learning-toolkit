@@ -1,5 +1,6 @@
 """Exercise the same offline command a recipient runs after unpacking the toolkit."""
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -32,6 +33,11 @@ def test_disconnected_course(tmp_path):
     assert {Path(p).parent.name for p in result["read"][1:]} == {
         "obsidian-course-vault", "buaa-classroom-summarizer"}
     assert all(Path(p).is_file() and Path(p).is_relative_to(ROOT) for p in result["read"])
+    workflow = Path(result["workflow"])
+    assert workflow.is_file() and workflow.is_relative_to(ROOT)
+    for entry in result["read"][1:]:
+        links = re.findall(r"\]\(([^)]+)\)", Path(entry).read_text(encoding="utf-8"))
+        assert workflow.resolve() in {(Path(entry).parent / link).resolve() for link in links}
     assert result["course"] == {
         "status": "candidate",
         "url": "https://classroom.msa.buaa.edu.cn/coursedetail?course_id=52&tenant_code=21"}

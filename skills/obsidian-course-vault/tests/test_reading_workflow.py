@@ -165,3 +165,11 @@ def test_oral_lesson_requires_explained_scope(tmp_path):
         result[field] = {"status": "not_applicable", "source": "00:10—00:30", "evidence": reason}
     response.write_text(json.dumps(result))
     assert not review_issues(note, tmp_path)
+
+
+def test_both_authoring_paths_carry_the_shared_course_workflow():
+    workflow = (SCRIPTS.parent / "references/course-workflow.md").read_text(encoding="utf-8").strip()
+    replay = runpy.run_path(str(REPLAY / "extract_buaa_classroom.py"))
+    for builder in (course.build_semantic_rebuild_prompt, replay["build_semantic_rebuild_prompt"]):
+        for mode in ("final-lite", "final-explained"):
+            assert builder(mode).count(workflow) == 1

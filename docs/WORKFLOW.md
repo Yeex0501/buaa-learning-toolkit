@@ -1,5 +1,7 @@
 # 使用指南
 
+先读[从课堂到 Obsidian 的核心流程](../skills/obsidian-course-vault/references/course-workflow.md)。下文按实际操作列出脚本和输入输出。整理并入库时，脚本准备好材料后，助手接着完成第 4—7 节。
+
 所有命令从仓库根目录执行。先按 README 安装环境，再替换示例中的课程 URL、名称、课次 ID 和本机路径。
 
 ## 从现有课程恢复
@@ -76,7 +78,7 @@ $review = Join-Path $materials 'lessons/<sub_id>/final_note_review'
 
 ## 4. 确认本节教学特点
 
-AI 助手先完整阅读 [教学特点与笔记要求](../skills/obsidian-course-vault/references/teaching-profiles.md)、本节转写及匹配课件，再检查课程目录中的 `course-config.json` 和 `teaching-profile.json`（若有）。
+先读本课的 `course-config.json` 和 `teaching-profile.json`（若有），核对适用范围。再完整阅读 [教学特点与笔记要求](../skills/obsidian-course-vault/references/teaching-profiles.md)、本节转写及匹配课件。
 
 教学配置包含两个维度：
 
@@ -126,7 +128,7 @@ $courseDir = '<实际课程目录的绝对路径>'
 
 PPT 流缺失或不可用时，可使用可读投影裁剪，并在库外记录原因。替换前逐张检查真实内容、页码、上下文和清晰度，保留原图。图像放在对应题目或解释附近；模糊且影响关键条件的内容保留待核对，不猜补。
 
-课程库笔记所需的 frontmatter、诊断状态与课程对齐规则见 [课程库技能说明](../skills/obsidian-course-vault/SKILL.md)。转写缺失的课次等待补充材料，不完整或覆盖不足的笔记保留为待核对。
+课程库笔记所需的 frontmatter、诊断状态与课程对齐规则见 [课程库技能说明](../skills/obsidian-course-vault/SKILL.md)。平台转写缺失或不完整时，比较授权音轨，优先使用已配置的本地转写流程补齐，复核覆盖后继续。仍缺证据的部分标明具体时段。
 
 ## 6. 校验和全文审核
 
@@ -153,13 +155,24 @@ AI 助手按生成的审核提示另行执行全文复核，对照完整来源�
 
 校验通过、内容审核允许定稿且语义整理完成的课次才能计入完成状态。审核包保持在课程库外。
 
-## 7. 更新课程总览
+## 7. 发布、更新课程总览并回读
+
+比对库内现状与整理前基线，保留手改；合并后重新核验最终版本。按课程原目录发布通过的正文和配图，原件按授权归档。已有专用总表的库沿用它的汇总流程。使用默认阅读布局时执行：
 
 ```powershell
-& $python skills/obsidian-course-vault/scripts/maintain_obsidian_course.py --vault-dir $vault --course-name $course --skip-buaa-sync
+& $python skills/obsidian-course-vault/scripts/maintain_obsidian_course.py --vault-dir $vault --course-name $course --replay-output-dir $materials --skip-buaa-sync
 ```
 
 课程总览的自动索引区按日期链接课次。保留个人备注；遇到索引区手改时先核对差异再合并。回放课按 `replay_sub_id` 匹配库外 `lessons/<sub_id>/final_note_review/` 下的审核输入和通过记录。请复用同一工作目录。同步诊断与待办位于 `$materials/reports/`。
+
+使用已有课程时先保存初始结构检查结果，发布后再次运行：
+
+```powershell
+& $python skills/obsidian-course-vault/scripts/verify_review.py --note '<库内课次绝对路径>' --review-dir $review
+& $python skills/obsidian-course-vault/scripts/check_reading_layout.py --vault-dir $vault --course-dir $courseDir
+```
+
+初始结构检查只用第二条命令。发布后从总览进入课次，打开课件与正文配图，核对内容和清晰度、返回链接及当前版本。处理新引入的问题后，交付已入库链接和仍待处理的具体事项。
 
 ## 常见问题
 
@@ -167,7 +180,7 @@ AI 助手按生成的审核提示另行执行全文复核，对照完整来源�
 | --- | --- |
 | 登录过期或 Cookie 复用失败 | 使用运行时浏览器登录，并确认账号可访问相应课程 |
 | SPOC 页面显示空课程或“未发布” | 从 SPOC 首页完成统一认证，再返回课程文件页并检查课程标题和文件列表 |
-| 转写为空 | 保留该课次的等待状态，待平台提供转写或补充有来源的材料 |
+| 转写为空 | 检查可用音轨与本地转写条件，补齐后复核；仍缺材料时登记具体缺口 |
 | 教学配置返回 `needs_confirmation` | 由 AI 助手阅读本节来源，检查教师、章节和授课形式，确认后更新适用范围及整理包 |
 | 笔记没有出现在课程总览 | 检查 frontmatter、转写覆盖、校验结果及当前哈希对应的审核结果 |
 | 修改技能后助手仍使用旧版本 | 确认助手读取的是修改后的 SKILL.md 和脚本路径 |
