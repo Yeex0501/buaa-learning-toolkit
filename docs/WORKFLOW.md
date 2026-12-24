@@ -4,7 +4,19 @@
 
 先读[从课堂到 Obsidian 的核心流程](../skills/obsidian-course-vault/references/course-workflow.md)。下文按实际操作列出脚本和输入输出。整理并入库时，脚本准备好材料后，助手接着完成第 4—7 节。
 
-所有命令从仓库根目录执行。先按 README 安装环境，再替换示例中的课程 URL、名称、课次 ID 和本机路径。
+## 环境准备
+
+以下以 Windows、Python 3.12、PowerShell 7 和 Git 为例。课堂采集使用 Chrome 或 Edge 和有权访问相应课程的北航账号；整理笔记还需提供目标 Obsidian 库。课堂回放与 SPOC 分别在浏览器中登录。
+
+```powershell
+git clone https://github.com/Yiiixiii/buaa-learning-toolkit.git
+cd buaa-learning-toolkit
+pwsh -File scripts/setup.ps1
+```
+
+安装脚本在仓库根目录创建 `.venv` 并安装 Python 依赖。让能读取本地文件、运行命令的助手从 [START.txt](../START.txt) 开始，按任务读取对应技能。单独安装技能时，保持 `skills/` 下三个目录同级。
+
+以下命令从仓库根目录执行。先替换示例中的课程 URL、名称、课次 ID 和本机路径。
 
 ## 从现有课程恢复
 
