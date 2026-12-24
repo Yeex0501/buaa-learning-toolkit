@@ -36,7 +36,6 @@ except ImportError:
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
-from validate_final_note import validate_markdown_text
 
 PPT_OUTLINE_SCRIPT = SCRIPT_DIR / "extract_ppt_outline.py"
 SESSION_CACHE = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex"))) / "cache" / "buaa_browser_session.json"
@@ -1279,14 +1278,18 @@ def build_semantic_rebuild_prompt(mode: str) -> str:
             "- 最终 Markdown 不得出现 `代表性表达`、`转写里比较能代表`、`转写分段`、`课堂讲解与主题推进`、`整理时建议` 等中间产物痕迹。",
             "- 覆盖各主要讲授区间的实质内容，正文按推理或操作顺序组织；区间覆盖记录保存在库外。",
             "- 必须捕捉高价值课堂信号：考试、作业、截止时间、提交格式、成绩占比、阅读要求、老师反复强调的重点、易错点、公式、定理、定义和例子。",
-            "- 如果老师明确说某内容重要、可能考试、容易混淆、经常出错或课后需要复习，应保留在正文或 `待核对` 中。",
-            "- 如果证据不足，把事项放进 `待核对`；不要把弱证据改写成确定结论。",
+            "- 如果老师明确说某内容重要、可能考试、容易混淆、经常出错或课后需要复习，应保留在对应的讲授位置。",
+            "- 如果证据不足，在原处标明不确定的具体条件；不要把弱证据改写成确定结论。",
             "- 先判断课程领域，再选择表达方式：数学/统计重建对象、假设、公式、定理、证明思路和例子；工科/计算机重建系统、算法、约束、步骤、实验和权衡；文科/社科/思政重建概念、论点、背景、材料、案例和教师评价重点；实验/项目课重建任务、工具、交付物、操作步骤和评分要求。",
             "- 按真实教学内容自然组织，不预设章节数量；补充资料标明来源及范围。",
             "- 在主要主题、例题和重要要求旁保留必要时间定位；连续内容可共用来源标记。跨小时使用 `HH:MM:SS`。多种音频注明来源，采集起点、偏移计算和课间起止留在库外。",
             "- 不要预设这门课属于统计、数学、工科或文科中的任何一类，先判断课程域，再写正文。",
+            "- 按课堂时间顺序还原推进：从教师提出的问题出发，写清已有结论、遇到的限制、下一步依据及实际结论。每次换问题才另起大节。",
+            "- 完整讲授课使用 ## 1. 主题 与 ### 1.1 子问题、### 1.2 方法 等分级标题。标题写具体对象与关系。连续课件页可共用小节，短通知按实写。",
+            "- 同层并列内容用分点或对照表。例题保留原题、原图与条件；逐步写明所用关系、代入、单位和检验。算法说明教师给出的选择特征、适用场景和区别。",
+            "- 用固定图片就近呈现原页与板书，每张图下先写本图的讲解再进入下一图。概念就地解释；作业与考试要求放在实际提到处。",
+            "- 发布范围为课程总览、课次、资料。仅整理来源支持的内容，保留课堂提问和实际解法；教师留问按原范围记录，禁止自编算例、自测和补答。",
             concept_rule,
-            "- 事务信息只写高置信度结论；不确定项放进 `待核对`。",
             "- 不要补出课程转写 / PPT / 教师流片段都没有支持的新结论。",
         ]
     )
@@ -1683,131 +1686,24 @@ def build_markdown_note(
     section_payloads: list[dict[str, Any]] = []
     transcript_overview = transcript_overview_payload(transcript_segments)
 
-    lines = [
-        "---",
-        'source: "buaa-classroom-summarizer"',
-        f'course_title: "{str(metadata.get("course_title") or "").replace("\"", "\\\"")}"',
-        f'sub_title: "{sub_title.replace("\"", "\\\"")}"',
-        f'sub_id: "{str(metadata.get("sub_id") or "")}"',
-        f'date: "{date}"',
-        f'preferred_stream: "{str(metadata.get("preferred_stream") or "")}"',
-        f'has_transcript: {"true" if metadata.get("has_transcript") else "false"}',
-        f'has_ppt_outline: {"true" if outline_slides else "false"}',
-        f'markdown_note_mode: "{mode}"',
-        "---",
-        "",
-        f"# {title}",
-        "",
-        "## 元信息",
-        "",
-        f"- 课程：{metadata.get('course_title', '')}",
-        f"- 节次：{sub_title}",
-        f"- 日期：{date or '待补充'}",
-        f"- 任课教师：{metadata.get('lecturer_name', '') or '待补充'}",
-        f"- 教室：{metadata.get('room_name', '') or '待补充'}",
-        f"- 默认回放流：{metadata.get('preferred_stream', '') or '待补充'}",
-        f"- 回放页：<{metadata.get('source_url', '')}>",
-    ]
-    if metadata.get("teacher_video_url"):
-        lines.append(f"- 教师视频：<{metadata['teacher_video_url']}>")
-    if metadata.get("ppt_video_url"):
-        lines.append(f"- PPT 视频：<{metadata['ppt_video_url']}>")
-
-    lines.extend(["", "## 本节主线", ""])
-    mainline = build_final_mainline(sections)
-    if mainline:
-        lines.extend(f"- {item}" for item in mainline)
-    else:
-        lines.append("- 当前转写材料还不足以稳定重建这一节的教学主线。")
-
-    lines.extend(["", "## 内容纪要", ""])
-    if section_contexts:
-        for section, transcript_lines in section_contexts:
-            section_bullets: list[str] = []
-            lines.append(f"### {section['display_title']}")
-            lines.append("")
-            start_text = format_seconds(section.get("start_sec", 0))
-            end_text = format_seconds(section.get("end_sec", 0))
-            if start_text and end_text and start_text != end_text:
-                lines.append(f"时间参考：约 `{start_text}-{end_text}`")
-                lines.append("")
-            for bullet in render_final_section_bullets(section, transcript_lines):
-                section_bullets.append(bullet)
-                lines.append(f"- {bullet}")
-            lines.append("")
-            section_payloads.append(
-                {
-                    "kind": section.get("kind", ""),
-                    "role": section.get("role", "lecture"),
-                    "title": section["display_title"],
-                    "source_title": section["title"],
-                    "start_sec": float(section.get("start_sec", 0)),
-                    "end_sec": float(section.get("end_sec", 0)),
-                    "time_range": f"{start_text}-{end_text}" if start_text and end_text else start_text or end_text or "",
-                    "evidence_policy": "Use this only as a time window. Read transcript.txt before writing; do not quote raw ASR snippets.",
-                }
-            )
-    else:
-        lines.extend(["- 当前材料还不足以稳定重建更完整的纪要。", ""])
-
-    lines.extend(["## 课程事务", "", "### 作业", ""])
-    lines.extend(f"- {item}" for item in affairs["assignment"])
-    lines.extend(["", "### 考试", ""])
-    lines.extend(f"- {item}" for item in affairs["exam"])
-    lines.extend(["", "### 课程安排", ""])
-    lines.extend(f"- {item}" for item in affairs["arrangement"])
-    lines.extend(["", "### 通知", ""])
-    lines.extend(f"- {item}" for item in affairs["notice"])
+    for section, _ in section_contexts:
+        start_text = format_seconds(section.get("start_sec", 0))
+        end_text = format_seconds(section.get("end_sec", 0))
+        section_payloads.append(
+            {
+                "kind": section.get("kind", ""),
+                "role": section.get("role", "lecture"),
+                "title": section["display_title"],
+                "source_title": section["title"],
+                "start_sec": float(section.get("start_sec", 0)),
+                "end_sec": float(section.get("end_sec", 0)),
+                "time_range": f"{start_text}-{end_text}" if start_text and end_text else start_text or end_text or "",
+                "evidence_policy": "Use this only as a time window. Read transcript.txt before writing; do not quote raw ASR snippets.",
+            }
+        )
 
     teacher_review = metadata.get("teacher_review_result", {})
     teacher_review_windows = teacher_review.get("windows", []) if isinstance(teacher_review, dict) else []
-    lines.extend(["", "## 教师流轻量复核", ""])
-    if teacher_review_windows:
-        lines.append(
-            "- 当前只针对事务信息完成了“风险片段定位 + 教师流短片段准备”，还没有自动把教师流内容二次改写进正文。"
-        )
-        if teacher_review.get("flags"):
-            lines.append(f"- 复核标记：`{', '.join(str(item) for item in teacher_review.get('flags', []))}`")
-        lines.append("- 若后续有事务信息被人工或二次流程确认，应在对应条目里明确标注“已通过教师流复核”。")
-        confirmed_items = teacher_review.get("confirmed_items", [])
-        if confirmed_items:
-            lines.append("- 已通过教师流复核的事务结论：")
-            for item in confirmed_items:
-                lines.append(f"  - {item}")
-        review_questions = teacher_review.get("review_questions", [])
-        if review_questions:
-            lines.append("- 推荐优先确认：")
-            for item in review_questions[:3]:
-                lines.append(f"  - {item}")
-        lines.append("")
-        for window in teacher_review_windows:
-            lines.append(f"### {window.get('label', window.get('flag', '复核片段'))}")
-            lines.append("")
-            lines.append(
-                f"- 时间：`{window.get('start_hms', '')}-{window.get('end_hms', '')}`"
-            )
-            lines.append(f"- 命中次数：{window.get('hit_count', 0)}")
-            if window.get("excerpts"):
-                lines.append(f"- 命中摘录：{'；'.join(window.get('excerpts', [])[:3])}")
-            lines.append(f"- 教师流片段：`{window.get('clip_path', '')}`")
-            lines.append(f"- 片段状态：{window.get('clip_status', 'unknown')}")
-            lines.append("")
-    else:
-        lines.append("- 当前没有定位到需要用教师流复核的事务片段。")
-
-    lines.extend(["", "## 待核对", ""])
-    lines.extend(f"- {item}" for item in review_items)
-
-    lines.extend(
-        [
-            "",
-            "## 可追溯原料",
-            "",
-            "- `metadata.json`：课次元信息、回放流链接、提纲状态。",
-            "- `transcript.txt`：合并后的 ASR 文本。",
-            "- `transcript.json`：逐段转写及时间戳。",
-        ]
-    )
     if mode in {"final-lite", "final-explained"}:
         semantic_packet = {
             "mode": mode,
@@ -1830,7 +1726,8 @@ def build_markdown_note(
                 "source_policy_from_teaching_profile": True,
                 "complete_transcript_and_relevant_courseware_required": True,
                 "keep_uncertainty_explicit": True,
-                "allow_short_concept_explanations": mode == "final-explained",
+                "inline_concepts": True,
+                "chronological_numbered_sections": True,
             },
             "transcript_overview": transcript_overview,
             "sections": section_payloads,
@@ -1850,15 +1747,7 @@ def build_markdown_note(
             },
         }
         semantic_artifacts = write_semantic_rebuild_artifacts(output_dir, semantic_packet, mode)
-        lines.extend(
-            [
-                f"- `semantic_rebuild/semantic_rebuild_input.json`：语义重建输入包。",
-                f"- `semantic_rebuild/semantic_rebuild_prompt.md`：语义重建提示。",
-            ]
-        )
-    if outline_slides:
-        lines.append("- `supplementary/`：补充材料目录（如有）。")
-    return "\n".join(lines), semantic_artifacts
+    return "", semantic_artifacts
 
 
 def export_markdown_note(
@@ -1870,39 +1759,20 @@ def export_markdown_note(
     mode: str,
 ) -> dict[str, Any]:
     packet_mode = "final-explained" if mode == "final" else mode
-    body, semantic_artifacts = build_markdown_note(output_dir, metadata, transcript_segments, transcript_text, packet_mode)
-    coverage = metadata.get("transcript_coverage", {}) if isinstance(metadata, dict) else {}
-    diagnostic = bool(isinstance(coverage, dict) and coverage.get("insufficient"))
-    if mode in {"final", "final-lite", "final-explained"}:
-        if note_path.exists():
-            note_path.unlink()
-        return {
-            "status": "pending_semantic",
-            "note_path": str(note_path),
-            "markdown_note_mode": mode,
-            "has_semantic_rebuild_packet": bool(semantic_artifacts),
-            "semantic_rebuild_input": semantic_artifacts.get("input_path", ""),
-            "quality_gate": "final_note_must_be_written_by_agent_and_pass_validate_final_note",
-            "transcript_coverage": coverage,
-        }
-    quality_issues = validate_markdown_text(body)
-    if quality_issues:
-        if note_path.exists():
-            note_path.unlink()
-        return {
-            "status": "blocked_by_quality_gate",
-            "note_path": str(note_path),
-            "markdown_note_mode": mode,
-            "quality_issues": quality_issues,
-            "transcript_coverage": coverage,
-        }
-    write_text(note_path, body)
+    _, artifacts = build_markdown_note(output_dir, metadata, transcript_segments, transcript_text, packet_mode)
+    coverage = metadata.get("transcript_coverage", {})
+    status = "pending_semantic" if artifacts else "needs_review"
+    if not transcript_segments:
+        status = "waiting_transcript"
+    elif coverage.get("insufficient"):
+        status = "partial_transcript"
     return {
-        "status": "partial_transcript_diagnostic" if diagnostic else "ok",
+        "status": status,
         "note_path": str(note_path),
         "markdown_note_mode": mode,
-        "has_semantic_rebuild_packet": bool(semantic_artifacts),
-        "semantic_rebuild_input": semantic_artifacts.get("input_path", ""),
+        "has_semantic_rebuild_packet": bool(artifacts),
+        "semantic_rebuild_input": artifacts.get("input_path", ""),
+        "quality_gate": "final_note_must_be_written_by_agent_and_pass_validate_final_note",
         "transcript_coverage": coverage,
     }
 

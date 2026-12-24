@@ -34,11 +34,11 @@ class MaintainObsidianCourseTests(unittest.TestCase):
     def test_ensure_course_workspace_creates_course_scaffold(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             vault_dir = Path(tmpdir)
-            course_dir, concept_dir = MODULE.ensure_course_workspace(vault_dir, "测试课程")
+            course_dir = MODULE.ensure_course_workspace(vault_dir, "测试课程")
             self.assertTrue((course_dir / "课次").exists())
-            self.assertTrue((course_dir / "概念").exists())
+            self.assertFalse((course_dir / "概念").exists())
             self.assertTrue((course_dir / "资料").exists())
-            self.assertTrue(concept_dir.exists())
+            self.assertFalse((vault_dir / "02-Concepts").exists())
 
     def test_add_course_scaffold_keeps_public_files_free_of_process_language(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -55,29 +55,10 @@ class MaintainObsidianCourseTests(unittest.TestCase):
             finally:
                 sys.argv = old_argv
             course_dir = Path(tmpdir) / "01-Courses" / "首次测试课程"
-            affairs = (course_dir / "事务.md").read_text(encoding="utf-8")
-            overview = (course_dir / "00-课程总览.md").read_text(encoding="utf-8")
-            replay_sync = (course_dir / "回放同步.md").read_text(encoding="utf-8")
-            backlog = (course_dir / "待整理回放.md").read_text(encoding="utf-8")
-            candidates = (course_dir / ".course-internal" / "affairs-candidates.md").read_text(encoding="utf-8")
-            app_config = json.loads((Path(tmpdir) / ".obsidian" / "app.json").read_text(encoding="utf-8"))
-            self.assertIn("当前没有明确作业事务", affairs)
-            self.assertIn("[[事务]]", overview)
-            self.assertNotIn("agent 审核", affairs)
-            self.assertNotIn("agent 审核", overview)
-            self.assertNotIn("事务候选", affairs)
-            self.assertNotIn("affairs-candidates", affairs)
-            self.assertNotIn("auto-generated-affairs", affairs)
-            self.assertNotIn("agent 审核", replay_sync)
-            self.assertNotIn("candidate", replay_sync)
-            self.assertNotIn("semantic_rebuild", replay_sync)
-            self.assertNotIn("agent 审核", backlog)
-            self.assertNotIn("candidate", backlog)
-            self.assertNotIn("semantic_rebuild", backlog)
-            self.assertIn("由 agent 审核、压缩、去重", candidates)
-            self.assertIn("**/.course-internal/**", app_config["userIgnoreFilters"])
-            self.assertIn("**/semantic_rebuild/**", app_config["userIgnoreFilters"])
-            self.assertIn("**/final_note_review/**", app_config["userIgnoreFilters"])
+            self.assertEqual({p.name for p in course_dir.iterdir()},
+                             {"课次", "资料", "course-config.json", "00-课程总览.md"})
+            self.assertEqual((course_dir / "00-课程总览.md").read_text(encoding="utf-8").strip(), "# 首次测试课程")
+            self.assertEqual([p.name for p in Path(tmpdir).iterdir()], ["01-Courses"])
 
     def test_clean_outline_line_filters_english_noise(self) -> None:
         self.assertEqual(MODULE.clean_outline_line("Mathematical Sciences BUAA"), "")
@@ -219,7 +200,7 @@ replay_diagnosis: needs_review
             summaries = MODULE.normalize_lesson_frontmatter("测试课程", course_dir)
             self.assertEqual(summaries, [])
 
-    def test_course_affairs_write_candidates_without_overwriting_agent_reviewed_digest(self) -> None:
+    def test_legacy_affairs_stay_available_without_overwriting_user_digest(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             vault_dir = Path(tmpdir)
             course_dir = vault_dir / "01-Courses" / "测试课程"
@@ -270,9 +251,8 @@ concepts:
 - 课程资料会放在北航云盘。
 """,
             )
-            summaries = MODULE.normalize_lesson_frontmatter("测试课程", course_dir)
-            MODULE.update_course_affairs(vault_dir, "测试课程", course_dir, summaries)
-            course_affairs = (course_dir / ".course-internal" / "affairs-candidates.md").read_text(encoding="utf-8")
+            summaries = MODULE.normalize_lesson_frontmatter("测试课程", course_dir, write=False)
+            course_affairs = str(summaries[0]["affairs"])
             reviewed_affairs = (course_dir / "事务.md").read_text(encoding="utf-8")
             assignments = (admin_dir / "作业总表.md").read_text(encoding="utf-8")
             notices = (admin_dir / "考试与通知.md").read_text(encoding="utf-8")
@@ -340,25 +320,11 @@ concepts:
             )
             self.assertEqual(targets, ["111"])
 
-    def test_semantic_graph_bootstrap_is_disabled_for_simplified_flow(self) -> None:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            vault_dir = Path(tmpdir)
-            course_dir = vault_dir / "01-Courses" / "测试课程"
-            course_dir.mkdir(parents=True)
-            config = {"chapter_hubs": []}
-            hubs, concepts, info = MODULE.ensure_semantic_graph_bootstrap(
-                "测试课程",
-                course_dir,
-                config,
-                "2026-04-01 第1周星期1 第1,2节",
-                ["先验分布", "后验分布", "共轭先验"],
-                "final-explained",
-            )
-            self.assertFalse(info["created"])
-            self.assertEqual(info["reason"], "bootstrap_disabled")
-            self.assertEqual(hubs, [])
-            self.assertEqual(concepts, [])
-            self.assertFalse((vault_dir / "02-Concepts" / "测试课程").exists())
+    def test_packet_keeps_concepts_inline(self) -> None:
+        prompt = MODULE.build_semantic_rebuild_prompt("final-explained")
+        self.assertIn("概念就地解释", prompt)
+        self.assertIn("### 1.1", prompt)
+        self.assertNotIn("已有概念页必须", prompt)
 
     def test_semantic_prompt_uses_scoped_profiles_and_source_anchors(self) -> None:
         prompt = MODULE.build_semantic_rebuild_prompt("final-explained")
@@ -411,7 +377,7 @@ concepts:
             transcript = root / "transcript.txt"
             semantic_input = root / "semantic_rebuild_input.json"
             review_dir = root / "review"
-            note.write_text("# 测试课次\n\n## 内容纪要\n\n00:00-08:00 老师说明了任务要求和课堂练习。\n", encoding="utf-8")
+            note.write_text("# 测试课次\n\n## 1. 课堂练习的要求\n\n00:00-08:00 老师说明了任务要求和课堂练习。\n", encoding="utf-8")
             transcript.write_text("老师说明了任务要求，并让同学进行课堂练习。", encoding="utf-8")
             semantic_input.write_text(
                 json.dumps(

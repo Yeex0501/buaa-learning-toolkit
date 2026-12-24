@@ -10,10 +10,10 @@ $vault = '<Obsidian 库的绝对路径>'
 $course = '<课堂平台上的课程名称>'
 $courseUrl = '<coursedetail URL>'
 $materials = Join-Path (Get-Location) 'work/course'
-$review = Join-Path (Get-Location) 'work/review'
+$review = Join-Path $materials 'lessons/<sub_id>/final_note_review'
 ```
 
-材料和审核目录须位于 Obsidian 库外。已有课程库可直接使用；新库可以通过以下命令创建目录与模板：
+材料和审核目录须位于 Obsidian 库外。已有课程库可直接使用；新库可以通过以下命令创建课程目录：
 
 ```powershell
 & $python skills/obsidian-course-vault/scripts/init_obsidian_course_vault.py --obsidian-dir '<Obsidian 安装目录>' --vault-dir $vault
@@ -97,7 +97,7 @@ $courseDir = '<实际课程目录的绝对路径>'
 
 读取整理包、完整转写、匹配课件及必要图像后，结合已有课程上下文撰写正文。在库外保留“讲授区间／课件页／知识或题目／正文位置／覆盖状态”的对应记录。重复表达可合并，实质条件、例外、数字和子问须完整保留。
 
-正文应满足以下要求：
+沿课堂时间顺序，用 `## 1. 主题`、`### 1.1 子问题`、`### 1.2 方法` 展开完整课次。每张固定图片下面写清教师针对该图的解释。
 
 - 交代概念背景、对象、条件、过程、因果、结论与边界。使用中立、书面化的短句，每句优先表达一个主要关系。
 - 数理与算法内容保留完整题面、原图、已知条件、符号、单位、推导或逐轮计算、答案及适用范围。课堂解法、作业与补充解答分别注明来源。
@@ -107,7 +107,7 @@ $courseDir = '<实际课程目录的绝对路径>'
 - 上机与实验以教师实际演示为主线，记录起始目录或界面、每步操作、输出及检查。静默操作、环境切换和纠错需查看对应屏幕画面；区分教师示例与学生任务。
 - 将有依据的“重点掌握”“明确不考”“了解即可”“仅作拓展”分别记录，并保留准确适用范围。跳过某页或课件中出现某主题，都不足以判断考试要求。
 - 保留简短来源链接、页码、必要的回放时间范围和影响理解的证据限制。采集起点、音轨偏移、课间、下载登录和处理进度放在库外记录。
-- 保留 Obsidian 概念链接、课程库要求的 frontmatter，以及有来源支持的作业、考试和通知。
+- 就地解释概念和板书，在教师提到要求时写明作业与考试范围，保留课次元数据。
 
 ### 图像选择与替换
 
@@ -142,7 +142,7 @@ AI 助手按生成的审核提示另行执行全文复核，对照完整来源�
 & $python skills/obsidian-course-vault/scripts/maintain_obsidian_course.py --vault-dir $vault --course-name $course --skip-buaa-sync
 ```
 
-在 Obsidian 中检查课次笔记、课程总览、已整理课次、待整理回放与课程事务。作业、考试和通知应经过内容复核后汇总；已审核的事务摘要会在常规维护中保留。
+课程总览的自动索引区按日期链接课次。保留个人备注；遇到索引区手改时先核对差异再合并。回放课按 `replay_sub_id` 匹配库外 `lessons/<sub_id>/final_note_review/` 下的审核输入和通过记录。请复用同一工作目录。同步诊断与待办位于 `$materials/reports/`。
 
 ## 常见问题
 
@@ -152,7 +152,7 @@ AI 助手按生成的审核提示另行执行全文复核，对照完整来源�
 | SPOC 页面显示空课程或“未发布” | 从 SPOC 首页完成统一认证，再返回课程文件页并检查课程标题和文件列表 |
 | 转写为空 | 保留该课次的等待状态，待平台提供转写或补充有来源的材料 |
 | 教学配置返回 `needs_confirmation` | 由 AI 助手阅读本节来源，检查教师、章节和授课形式，确认后更新适用范围及整理包 |
-| 笔记没有计入已整理课次 | 检查 frontmatter、转写覆盖、校验结果及当前哈希对应的审核结果 |
+| 笔记没有出现在课程总览 | 检查 frontmatter、转写覆盖、校验结果及当前哈希对应的审核结果 |
 | 修改技能后助手仍使用旧版本 | 确认助手读取的是修改后的 SKILL.md 和脚本路径 |
 
 进一步的参数与内容规则见 [课堂技能说明](../skills/buaa-classroom-summarizer/SKILL.md) 和 [课程库技能说明](../skills/obsidian-course-vault/SKILL.md)。

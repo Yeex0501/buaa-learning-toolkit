@@ -87,7 +87,7 @@ Use `needs_revision` when the available sources can support a corrected note, or
 1. Reconcile requested lessons with existing materials, notes and matching review certificates; skip future lessons and unchanged completed lessons.
 2. Prepare missing packets and read each eligible lesson's full sources.
 3. Write, validate and separately review each note; keep failures pending while continuing other eligible lessons.
-4. Refresh course trackers after the batch or a necessary checkpoint, counting only reviewed final notes.
+4. Refresh the chronological course overview after the batch or a necessary checkpoint, counting only reviewed final notes.
 
 ## Review course affairs only
 

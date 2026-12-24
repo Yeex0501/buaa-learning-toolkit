@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -41,7 +41,6 @@ def utf8_env() -> dict[str, str]:
     env.setdefault("PYTHONIOENCODING", "utf-8")
     return env
 
-PLACEHOLDER_TOKENS = {"{{", "[[概念名]]", "[[课次名]]", "[[课程总览]]"}
 PENDING_LESSON_SOURCES = {
     "buaa-replay-waiting-transcript",
     "buaa-replay-partial-transcript",
@@ -55,10 +54,6 @@ GENERATED_REPLAY_SOURCES = {
     "buaa-replay-waiting-transcript",
     "buaa-replay-partial-transcript",
 }
-DEFAULT_TRACKER_NAMES = ["章节完成度", "已整理课次", "待回看问题"]
-DEFAULT_SYNC_NOTE_NAME = "回放同步"
-DEFAULT_BACKLOG_NOTE_NAME = "待整理回放"
-SEMANTIC_REBUILD_MODES = {"final-lite", "final-explained"}
 AFFAIR_CATEGORIES = ["作业", "考试", "通知"]
 LESSON_AFFAIR_CATEGORIES = ["作业", "考试", "课程安排", "通知"]
 AFFAIR_PLACEHOLDER_PATTERNS = [
@@ -116,14 +111,8 @@ CONCRETE_AFFAIR_SIGNALS = [
     "教室",
     "资料",
 ]
-AUTO_AFFAIRS_MARKER = "<!-- auto-generated-affairs -->"
-INTERNAL_DIR_NAME = ".course-internal"
-AFFAIRS_CANDIDATES_NAME = "affairs-candidates.md"
 
 OUTLINE_SECTION_LIMIT = 12
-GRAPH_CONCEPT_PROMOTION_MIN_LESSONS = 2
-GRAPH_HUB_SUGGESTION_MIN_CONCEPTS = 3
-GRAPH_HUB_SUGGESTION_MIN_SHARED_LESSONS = 2
 REPLAY_METADATA_REFRESH_MAX_AGE_HOURS = 12.0
 PARTIAL_TRANSCRIPT_COVERAGE_THRESHOLD = 0.6
 OUTLINE_SIGNAL_KEYWORDS = [
@@ -194,14 +183,6 @@ UI_NOISE_TOKENS = [
     "百度网盘",
 ]
 
-@dataclass
-class HubInfo:
-    file_name: str
-    title: str
-    source_heading: str
-    concepts: list[str]
-
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--vault-dir", required=True)
@@ -211,8 +192,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--replay-output-dir", default="")
     parser.add_argument("--browser-runtime-auth", "--edge-runtime-auth", dest="browser_runtime_auth", action="store_true")
     parser.add_argument("--browser-runtime-profile-dir", "--edge-runtime-profile-dir", dest="browser_runtime_profile_dir", default="")
-    parser.add_argument("--browser-login-timeout", "--edge-login-timeout", dest="browser_login_timeout", type=int, default=180)
-    parser.add_argument("--browser-channel", choices=["auto", "msedge", "chrome"], default="auto")
+    parser.add_argument("--browser-login-timeout", "--edge-login-timeout", dest="browser_login_timeout", type=int, default=None)
+    parser.add_argument("--browser-channel", choices=["auto", "msedge", "chrome"], default="")
     parser.add_argument("--ignore-replay-dates", default="")
     parser.add_argument("--ignore-replay-sub-ids", default="")
     parser.add_argument("--preferred-replay-stream", choices=["", "teacher", "ppt", "auto"], default="")
@@ -222,7 +203,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--rebuild-upgraded-replays", action="store_true")
     parser.add_argument("--lightweight-teacher-review", action="store_true")
     parser.add_argument("--teacher-review-max-windows", type=int, default=3)
-    parser.add_argument("--rebuild-graph", action="store_true")
     parser.add_argument("--skip-buaa-sync", action="store_true")
     parser.add_argument("--skip-noise-scan", action="store_true")
     parser.add_argument("--skip-frontmatter", action="store_true")
@@ -251,52 +231,11 @@ def write_text(path: Path, content: str) -> None:
     path.write_text(content.rstrip() + "\n", encoding="utf-8")
 
 
-def ensure_obsidian_ignore_filters(vault_dir: Path) -> None:
-    app_json = vault_dir / ".obsidian" / "app.json"
-    app_json.parent.mkdir(parents=True, exist_ok=True)
-    if app_json.exists():
-        try:
-            config = json.loads(read_text(app_json))
-        except json.JSONDecodeError:
-            config = {}
-    else:
-        config = {}
-    if not isinstance(config, dict):
-        config = {}
-    current = config.get("userIgnoreFilters", [])
-    if not isinstance(current, list):
-        current = []
-    filters = [str(item) for item in current if str(item).strip()]
-    for pattern in ["**/.course-internal/**", "**/semantic_rebuild/**", "**/final_note_review/**"]:
-        if pattern not in filters:
-            filters.append(pattern)
-    config["userIgnoreFilters"] = filters
-    write_text(app_json, json.dumps(config, ensure_ascii=False, indent=2))
-
-
-def ensure_course_workspace(vault_dir: Path, course_name: str) -> tuple[Path, Path]:
+def ensure_course_workspace(vault_dir: Path, course_name: str) -> Path:
     course_dir = vault_dir / "01-Courses" / course_name
-    concept_dir = vault_dir / "02-Concepts" / course_name
     (course_dir / "课次").mkdir(parents=True, exist_ok=True)
-    (course_dir / "概念").mkdir(parents=True, exist_ok=True)
     (course_dir / "资料").mkdir(parents=True, exist_ok=True)
-    concept_dir.mkdir(parents=True, exist_ok=True)
-    return course_dir, concept_dir
-
-
-def ensure_course_summaries(
-    course_name: str,
-    course_dir: Path,
-    concept_dir: Path,
-    hubs: list[HubInfo],
-    concept_summaries: list[dict[str, Any]],
-    lesson_summaries: list[dict[str, Any]],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    if not concept_summaries:
-        concept_summaries = normalize_concept_frontmatter(course_name, concept_dir, hubs)
-    if not lesson_summaries:
-        lesson_summaries = normalize_lesson_frontmatter(course_name, course_dir)
-    return concept_summaries, lesson_summaries
+    return course_dir
 
 
 def metadata_age_hours(path: Path) -> float:
@@ -377,81 +316,6 @@ def unique_keep_order(items: list[str]) -> list[str]:
             seen.add(item)
             out.append(item)
     return out
-
-
-def load_existing_course_concepts(vault_dir: Path, course_name: str) -> list[str]:
-    concept_dir = vault_dir / "02-Concepts" / course_name
-    if not concept_dir.exists():
-        return []
-    concepts: list[str] = []
-    for path in sorted(concept_dir.glob("*.md")):
-        stem = path.stem.strip()
-        if not stem or "图谱" in stem:
-            continue
-        concepts.append(stem)
-    return unique_keep_order(concepts)
-
-
-def write_minimal_concept_stub(course_name: str, concept_dir: Path, concept: str, lesson_title: str) -> None:
-    path = concept_dir / f"{concept}.md"
-    if path.exists():
-        return
-    body = f"""# {concept}
-
-## 本节语境
-
-- 待语义重建：当前仅把“{concept}”作为课程主线候选概念，后续需要结合 transcript、最近课次和课程上下文确认它的定义、作用和边界。
-
-## 前置概念
-
-- 待补充
-
-## 推导到 / 关联到
-
-- 待补充
-
-## 典型例子
-
-- 待补充
-
-## 出现在哪些课次
-
-- [[{lesson_title}]]
-"""
-    write_text(path, body)
-    upsert_frontmatter(
-        path,
-        {
-            "type": "concept",
-            "course": course_name,
-            "title": concept,
-            "lesson_refs": [lesson_title],
-        },
-    )
-
-
-def concept_wiki_link(course_name: str, concept: str) -> str:
-    return f"[[02-Concepts/{course_name}/{concept}]]"
-
-
-def render_concept_label(course_name: str, concept: str, existing_concepts: set[str]) -> str:
-    return concept_wiki_link(course_name, concept) if concept in existing_concepts else concept
-
-
-def linkify_concept_mentions(text: str, course_name: str, concepts: list[str]) -> str:
-    if not text.strip() or not concepts:
-        return text
-    placeholders: dict[str, str] = {}
-    linked = text
-    for index, concept in enumerate(sorted(unique_keep_order(concepts), key=len, reverse=True)):
-        if concept not in linked:
-            continue
-        token = f"__CONCEPT_{index}__"
-        placeholders[token] = concept_wiki_link(course_name, concept)
-        linked = linked.replace(concept, token)
-    for token, replacement in placeholders.items():
-        linked = linked.replace(token, replacement)
-    return linked
 
 
 def listify(value: Any) -> list[str]:
@@ -603,187 +467,19 @@ def strip_leading_number(title: str) -> str:
     return re.sub(r"^\d+\s*[-.、]?\s*", "", title).strip()
 
 
-def infer_hub_file_name(index: int, heading: str) -> str:
-    base = strip_leading_number(heading)
-    if not base.endswith("图谱"):
-        base = f"{base}图谱"
-    return f"{index:02d}-{file_name_safe(base)}.md"
-
-
-def infer_hub_intro(heading: str, concepts: list[str]) -> str:
-    concept_line = "、".join(concepts[:4]) if concepts else "本章核心概念"
-    return f"- 本部分围绕 {concept_line} 展开。"
-
-
-def infer_hubs_from_graph_entry(course_name: str, concept_dir: Path, rebuild_graph: bool) -> tuple[Path, list[HubInfo]]:
-    candidates = [
-        concept_dir / f"{course_name}概念图谱.md",
-        concept_dir / "概念图谱.md",
-    ]
-    main_graph = next((path for path in candidates if path.exists()), None)
-    if main_graph is None:
-        existing = sorted(concept_dir.glob("*概念图谱*.md"))
-        main_graph = existing[0] if existing else concept_dir / f"{course_name}概念图谱.md"
-    existing_hubs = sorted(
-        path for path in concept_dir.glob("[0-9][0-9]-*图谱.md") if path.name != main_graph.name
-    )
-    if existing_hubs and not rebuild_graph:
-        hubs: list[HubInfo] = []
-        for path in existing_hubs:
-            text = read_text(path)
-            _, body = extract_frontmatter_and_body(text)
-            concepts = unique_keep_order(wiki_links(body))
-            hubs.append(HubInfo(path.name, path.stem, path.stem, concepts))
-        return main_graph, hubs
-
-    if not main_graph.exists():
-        return main_graph, []
-
-    _, body = extract_frontmatter_and_body(read_text(main_graph))
-    sections = split_sections(body)
-    hubs: list[HubInfo] = []
-    idx = 1
-    for level, title, lines in sections:
-        if level != 2:
-            continue
-        if title in {"浏览建议", "课程总主线", "课程主干入口", "例子层"}:
-            continue
-        concepts = unique_keep_order(wiki_links("\n".join(lines)))
-        if not concepts:
-            continue
-        file_name = infer_hub_file_name(idx, title)
-        hubs.append(HubInfo(file_name, Path(file_name).stem, title, concepts))
-        idx += 1
-    return main_graph, hubs
-
-
-def write_hub_pages(course_name: str, concept_dir: Path, hubs: list[HubInfo]) -> None:
-    for hub in hubs:
-        concept_bullets = "\n".join(f"- [[{concept}]]" for concept in hub.concepts)
-        body = f"""# {hub.title}
-
-## 本部分回答什么问题
-
-{infer_hub_intro(hub.source_heading, hub.concepts)}
-
-## 核心概念
-
-{concept_bullets}
-
-## 回看顺序建议
-
-- 先看本页列出的核心概念，再顺着概念页里的“前置概念”和“推导到 / 关联到”继续展开。
-"""
-        path = concept_dir / hub.file_name
-        write_text(path, body)
-        upsert_frontmatter(
-            path,
-            {
-                "type": "concept_hub",
-                "course": course_name,
-                "title": hub.title,
-                "concepts": hub.concepts,
-            },
-        )
-
-
-def write_graph_entry(course_name: str, main_graph: Path, hubs: list[HubInfo]) -> None:
-    hub_links = "\n".join(f"- [[{Path(hub.file_name).stem}]]" for hub in hubs) or "- "
-    body = f"""# {course_name}概念图谱
-
-## 课程主干入口
-
-{hub_links}
-
-## 浏览建议
-
-- 在 Obsidian Graph 里过滤：`path:"02-Concepts/{course_name}"`
-- 日常浏览时隐藏未解析链接与孤立节点，先看主干网络。
-- 如果某个概念还是孤点，优先补它和章节枢纽页、前置概念、后续概念之间的连接。
-"""
-    write_text(main_graph, body)
-    upsert_frontmatter(main_graph, {"type": "course_graph", "course": course_name, "hub_count": len(hubs)})
-
-
-def concept_note_paths(concept_dir: Path) -> list[Path]:
-    return sorted(
-        path
-        for path in concept_dir.glob("*.md")
-        if "图谱" not in path.stem or path.name.endswith("概念图谱.md")
-    )
-
-
 def lesson_note_paths(course_dir: Path) -> list[Path]:
     lesson_dir = course_dir / "课次"
     return sorted(path for path in lesson_dir.glob("*.md"))
 
 
-def hub_concept_map(hubs: list[HubInfo]) -> dict[str, list[str]]:
-    mapping: dict[str, list[str]] = {}
-    for hub in hubs:
-        for concept in hub.concepts:
-            mapping.setdefault(concept, []).append(hub.title)
-    return mapping
-
-
-def normalize_concept_frontmatter(course_name: str, concept_dir: Path, hubs: list[HubInfo]) -> list[dict[str, Any]]:
-    chapter_map = hub_concept_map(hubs)
-    concept_summaries: list[dict[str, Any]] = []
-    for path in sorted(path for path in concept_dir.glob("*.md") if path.name.endswith(".md")):
-        text = read_text(path)
-        frontmatter, body = extract_frontmatter_and_body(text)
-        note_type = "concept_hub" if path.name in {hub.file_name for hub in hubs} else "concept"
-        if path.name.endswith("概念图谱.md"):
-            note_type = "course_graph"
-        title = note_title_from_path(path)
-        prerequisites = unique_keep_order(wiki_links("\n".join(get_section_lines(body, ["前置概念"]))))
-        related = unique_keep_order(wiki_links("\n".join(get_section_lines(body, ["推导到 / 关联到", "核心概念"]))))
-        contrasts = unique_keep_order(wiki_links("\n".join(get_section_lines(body, ["易混概念"]))))
-        examples = unique_keep_order(wiki_links("\n".join(get_section_lines(body, ["典型例子"]))))
-        lesson_links = unique_keep_order(wiki_links("\n".join(get_section_lines(body, ["出现在哪些课次"]))))
-        if not lesson_links:
-            lesson_links = listify(frontmatter.get("lesson_refs"))
-        first_seen = min((lesson_date_from_name(name) for name in lesson_links if lesson_date_from_name(name)), default="")
-        if not first_seen:
-            first_seen = str(frontmatter.get("first_seen") or "")
-        updates = {
-            "type": note_type,
-            "course": course_name,
-            "title": title,
-        }
-        cleaned_body = body
-        if note_type == "concept":
-            updates["chapter"] = chapter_map.get(title, [])
-            updates["first_seen"] = first_seen
-            updates["prerequisites"] = prerequisites
-            updates["related"] = related
-            updates["contrasts"] = contrasts
-            updates["examples"] = examples
-            updates["lesson_refs"] = lesson_links
-            cleaned_body = remove_sections(body, ["所属课程", "所在章节", "首次出现", "出现在哪些课次"])
-        elif note_type == "concept_hub":
-            updates["concepts"] = unique_keep_order(wiki_links(body))
-        upsert_frontmatter(path, updates, cleaned_body)
-        concept_summaries.append(
-            {
-                "path": str(path),
-                "title": title,
-                "type": note_type,
-                "chapters": chapter_map.get(title, []),
-                "lesson_refs": lesson_links,
-            }
-        )
-    return concept_summaries
-
-
-def normalize_lesson_frontmatter(course_name: str, course_dir: Path) -> list[dict[str, Any]]:
+def normalize_lesson_frontmatter(course_name: str, course_dir: Path, *, write: bool = True) -> list[dict[str, Any]]:
     lesson_summaries: list[dict[str, Any]] = []
     for path in lesson_note_paths(course_dir):
         text = read_text(path)
         frontmatter, body = extract_frontmatter_and_body(text)
         existing_source = str(frontmatter.get("source") or "")
         semantic_rebuild_completed = bool(frontmatter.get("semantic_rebuild_completed"))
-        quality_issues = validate_markdown_text(body)
+        quality_issues = validate_markdown_text(body) if write else []
         title = note_title_from_path(path)
         date = lesson_date_from_name(title)
         concepts = unique_keep_order(wiki_links("\n".join(get_section_lines(body, ["本节提到的概念", "主题"]))))
@@ -817,8 +513,11 @@ def normalize_lesson_frontmatter(course_name: str, course_dir: Path) -> list[dic
             updates["semantic_rebuild_status"] = "required"
         elif "BUAA 课程回放重建纪要" in body:
             updates["source"] = "buaa-replay-rebuild"
-        upsert_frontmatter(path, updates)
+        if write:
+            upsert_frontmatter(path, updates)
         source = str(updates.get("source") or existing_source or "")
+        if frontmatter.get("semantic_rebuild_status") in {"required", "pending", "rejected"} or frontmatter.get("quality_gate_status") == "failed":
+            continue
         if source in PENDING_LESSON_SOURCES or updates.get("semantic_rebuild_status") == "required":
             continue
         lesson_summaries.append(
@@ -835,363 +534,6 @@ def normalize_lesson_frontmatter(course_name: str, course_dir: Path) -> list[dic
     return lesson_summaries
 
 
-def replace_or_append_section(body: str, heading: str, new_lines: list[str]) -> str:
-    lines = body.splitlines()
-    start = None
-    end = None
-    for idx, line in enumerate(lines):
-        if line.strip() == heading:
-            start = idx
-            break
-    if start is None:
-        if body and not body.endswith("\n"):
-            body += "\n"
-        suffix = "\n".join([heading, "", *new_lines]).rstrip()
-        return body.rstrip() + "\n\n" + suffix + "\n"
-    end = len(lines)
-    for idx in range(start + 1, len(lines)):
-        if re.match(r"^##\s+", lines[idx]):
-            end = idx
-            break
-    replacement = [heading, "", *new_lines]
-    merged = lines[:start] + replacement + lines[end:]
-    return "\n".join(merged).rstrip() + "\n"
-
-
-def update_course_overview(
-    course_name: str,
-    course_dir: Path,
-    hubs: list[HubInfo],
-    tracker_names: list[str],
-    sync_note_name: str,
-    backlog_note_name: str,
-) -> None:
-    overview_path = course_dir / "00-课程总览.md"
-    if overview_path.exists():
-        text = read_text(overview_path)
-        frontmatter, body = extract_frontmatter_and_body(text)
-    else:
-        frontmatter, body = {}, f"# {course_name}\n"
-    chapter_lines = [f"- 图谱入口：[[02-Concepts/{course_name}/{course_name}概念图谱]]"]
-    chapter_lines.extend(f"- {hub.title}：[[02-Concepts/{course_name}/{Path(hub.file_name).stem}]]" for hub in hubs)
-    tracker_lines = ["- [[事务]]"]
-    tracker_lines.extend(f"- [[{name}]]" for name in tracker_names)
-    tracker_lines.append(f"- [[{sync_note_name}]]")
-    tracker_lines.append(f"- [[{backlog_note_name}]]")
-    body = replace_or_append_section(body, "## 章节地图", chapter_lines)
-    body = replace_or_append_section(body, "## 课程事务", tracker_lines + ["- [[03-Admin/作业总表]]", "- [[03-Admin/考试与通知]]"])
-    write_text(overview_path, dump_frontmatter({**frontmatter, "type": "course_overview", "course": course_name}, body))
-
-
-def update_course_trackers(
-    course_name: str,
-    course_dir: Path,
-    concept_dir: Path,
-    hubs: list[HubInfo],
-    lesson_summaries: list[dict[str, Any]],
-    concept_summaries: list[dict[str, Any]],
-) -> list[str]:
-    tracker_names = ["章节完成度", "已整理课次", "待回看问题"]
-    chapter_rows = ["| 章节 | 概念数 | 已接入概念页 | 相关课次 | 备注 |", "| --- | --- | --- | --- | --- |"]
-    concept_lookup = {item["title"]: item for item in concept_summaries if item["type"] == "concept"}
-    lesson_by_title = {item["title"]: item for item in lesson_summaries}
-    for hub in hubs:
-        lesson_refs: set[str] = set()
-        concept_count = 0
-        existing_count = 0
-        for concept_name in hub.concepts:
-            concept_count += 1
-            info = concept_lookup.get(concept_name)
-            if info:
-                existing_count += 1
-                for lesson_ref in info.get("lesson_refs", []):
-                    lesson_refs.add(lesson_ref)
-        chapter_rows.append(
-            f"| [[02-Concepts/{course_name}/{Path(hub.file_name).stem}]] | {concept_count} | {existing_count} | {len(lesson_refs)} | |"
-        )
-    chapter_body = "# 章节完成度\n\n" + "\n".join(chapter_rows)
-    write_text(course_dir / "章节完成度.md", chapter_body)
-
-    lesson_rows = ["| 日期 | 课次 | 概念数 | 待核对项 |", "| --- | --- | --- | --- |"]
-    for lesson in sorted(lesson_summaries, key=lambda item: item["date"] or item["title"]):
-        lesson_rows.append(
-            f"| {lesson['date']} | [[课次/{lesson['title']}]] | {lesson['concept_count']} | {len(lesson['review_items'])} |"
-        )
-    lesson_body = "# 已整理课次\n\n" + "\n".join(lesson_rows)
-    write_text(course_dir / "已整理课次.md", lesson_body)
-
-    review_lines = ["# 待回看问题", ""]
-    total_review_items = 0
-    for lesson in sorted(lesson_summaries, key=lambda item: item["date"] or item["title"]):
-        if not lesson["review_items"]:
-            continue
-        review_lines.append(f"## [[课次/{lesson['title']}]]")
-        review_lines.append("")
-        for item in lesson["review_items"]:
-            review_lines.append(f"- {item}")
-            total_review_items += 1
-        review_lines.append("")
-    if total_review_items == 0:
-        review_lines.extend(["- 当前没有汇总出的待回看问题。", ""])
-    write_text(course_dir / "待回看问题.md", "\n".join(review_lines))
-
-    return tracker_names
-
-
-def escape_table_cell(value: str) -> str:
-    return value.replace("\n", " ").replace("|", "\\|").strip()
-
-
-def replace_course_rows_in_table(text: str, course_name: str, new_rows: list[str], columns: str) -> str:
-    lines = text.splitlines()
-    column_count = len([cell for cell in columns.strip().strip("|").split("|") if cell.strip()])
-    separator = "| " + " | ".join(["---"] * column_count) + " |"
-    table_start = None
-    for idx, line in enumerate(lines):
-        if line.strip() == columns:
-            table_start = idx
-            break
-    if table_start is None:
-        prefix = text.rstrip()
-        if prefix:
-            prefix += "\n\n"
-        return prefix + "\n".join([columns, separator, *new_rows]).rstrip() + "\n"
-
-    table_end = len(lines)
-    for idx in range(table_start + 1, len(lines)):
-        stripped = lines[idx].strip()
-        if not stripped:
-            table_end = idx
-            break
-        if stripped.startswith("#"):
-            table_end = idx
-            break
-    kept_rows: list[str] = []
-    for row in lines[table_start + 2 : table_end]:
-        if not row.strip().startswith("|"):
-            kept_rows.append(row)
-            continue
-        cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
-        if cells and cells[0] == course_name:
-            continue
-        kept_rows.append(row)
-    replacement = lines[: table_start + 2] + kept_rows + new_rows + lines[table_end:]
-    return "\n".join(replacement).rstrip() + "\n"
-
-
-def replace_course_rows_in_exam_notice_note(text: str, course_name: str, exam_rows: list[str], notice_rows: list[str]) -> str:
-    exam_columns = "| 课程 | 日期 | 类型 | 范围 | 备注 |"
-    notice_columns = "| 课程 | 日期 | 内容 | 备注 |"
-    text = replace_course_rows_in_table(text, course_name, exam_rows, exam_columns)
-    return replace_course_rows_in_table(text, course_name, notice_rows, notice_columns)
-
-
-def update_course_affairs(vault_dir: Path, course_name: str, course_dir: Path, lesson_summaries: list[dict[str, Any]]) -> None:
-    grouped = {category: [] for category in AFFAIR_CATEGORIES}
-    rows = {
-        "作业": [],
-        "考试": [],
-        "通知": [],
-    }
-    for lesson in sorted(lesson_summaries, key=lambda item: item["date"] or item["title"]):
-        affairs = lesson.get("affairs", {})
-        lesson_title = lesson["title"]
-        date = lesson["date"]
-        lesson_link = f"[[课次/{lesson_title}]]"
-        for category in AFFAIR_CATEGORIES:
-            for item in affairs.get(category, []):
-                grouped[category].append((lesson_title, item))
-                clean_item = escape_table_cell(item)
-                clean_date = escape_table_cell(date)
-                if category == "作业":
-                    rows["作业"].append(f"| {course_name} | {clean_date} | {clean_item} | 待核对 | 待核对 | {lesson_link} |")
-                elif category == "考试":
-                    rows["考试"].append(f"| {course_name} | {clean_date} | 待核对 | 待核对 | {clean_item}；来源：{lesson_link} |")
-                elif category == "通知":
-                    rows["通知"].append(f"| {course_name} | {clean_date} | {clean_item} | {lesson_link} |")
-
-    lines = ["# Affairs Candidates", "", AUTO_AFFAIRS_MARKER, "", "- 来源：已完成课次的 `课程事务` / `课堂事务` 小节。", "- 使用方式：由 agent 审核、压缩、去重，再写入 `事务.md` 和 Admin 表。", ""]
-    total = 0
-    for category in AFFAIR_CATEGORIES:
-        lines.extend([f"## {category}", ""])
-        items = grouped[category]
-        if items:
-            for lesson_title, item in items:
-                lines.append(f"- [[课次/{lesson_title}]]：{item}")
-                total += 1
-        else:
-            lines.append("- 当前没有汇总出的课程事务。")
-        lines.append("")
-    if total == 0:
-        lines.extend(["## 维护提示", "", "- 已整理课次中暂未提取到作业、考试、课程安排或通知。", ""])
-    write_text(course_dir / INTERNAL_DIR_NAME / AFFAIRS_CANDIDATES_NAME, "\n".join(lines))
-
-    affairs_path = course_dir / "事务.md"
-    if affairs_path.exists() and AUTO_AFFAIRS_MARKER not in read_text(affairs_path):
-        return
-
-    reviewed_lines = ["# 事务", "", "## 作业", "", "- 当前没有明确作业事务。", "", "## 考试", "", "- 当前没有明确考试事务。", "", "## 通知", "", "- 当前没有明确通知事务。", ""]
-    write_text(affairs_path, "\n".join(reviewed_lines))
-    return
-
-
-def build_graph_growth_candidates(
-    lesson_summaries: list[dict[str, Any]],
-    concept_summaries: list[dict[str, Any]],
-    hubs: list[HubInfo],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    existing_concepts = {item["title"] for item in concept_summaries if item["type"] == "concept"}
-    hub_map = hub_concept_map(hubs)
-    concept_lessons: dict[str, set[str]] = {}
-    for lesson in lesson_summaries:
-        lesson_title = str(lesson.get("title") or "")
-        for concept in lesson.get("concepts", []):
-            concept_lessons.setdefault(concept, set()).add(lesson_title)
-
-    candidate_concepts: list[dict[str, Any]] = []
-    for concept, lessons in sorted(concept_lessons.items(), key=lambda item: (-len(item[1]), item[0])):
-        if concept in existing_concepts:
-            continue
-        if len(lessons) < GRAPH_CONCEPT_PROMOTION_MIN_LESSONS:
-            continue
-        candidate_concepts.append(
-            {
-                "concept": concept,
-                "lesson_count": len(lessons),
-                "lessons": sorted(lessons),
-            }
-        )
-
-    pair_counts: dict[tuple[str, str], set[str]] = {}
-    for lesson in lesson_summaries:
-        concepts = sorted(
-            concept
-            for concept in lesson.get("concepts", [])
-            if concept in existing_concepts and not hub_map.get(concept)
-        )
-        for idx, left in enumerate(concepts):
-            for right in concepts[idx + 1 :]:
-                pair_counts.setdefault((left, right), set()).add(str(lesson.get("title") or ""))
-
-    graph = {concept: set() for concept in existing_concepts if not hub_map.get(concept)}
-    for (left, right), lessons in pair_counts.items():
-        if len(lessons) < GRAPH_HUB_SUGGESTION_MIN_SHARED_LESSONS:
-            continue
-        graph.setdefault(left, set()).add(right)
-        graph.setdefault(right, set()).add(left)
-
-    hub_suggestions: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for concept in sorted(graph):
-        if concept in seen:
-            continue
-        stack = [concept]
-        component: set[str] = set()
-        while stack:
-            current = stack.pop()
-            if current in component:
-                continue
-            component.add(current)
-            stack.extend(graph.get(current, set()) - component)
-        seen.update(component)
-        if len(component) < GRAPH_HUB_SUGGESTION_MIN_CONCEPTS:
-            continue
-        shared_lessons = sorted(
-            lesson["title"]
-            for lesson in lesson_summaries
-            if len(component.intersection(set(lesson.get("concepts", [])))) >= GRAPH_HUB_SUGGESTION_MIN_CONCEPTS
-        )
-        if len(shared_lessons) < GRAPH_HUB_SUGGESTION_MIN_SHARED_LESSONS:
-            continue
-        hub_suggestions.append(
-            {
-                "concepts": sorted(component),
-                "shared_lessons": shared_lessons,
-            }
-        )
-    return candidate_concepts, hub_suggestions
-
-
-def cleanup_graph_growth_notes(course_dir: Path) -> None:
-    for path in [course_dir / "图谱生长规则.md", course_dir / "概念生长建议.md"]:
-        if path.exists():
-            path.unlink()
-
-
-def build_graph_growth_context(
-    lesson_summaries: list[dict[str, Any]],
-    concept_summaries: list[dict[str, Any]],
-    hubs: list[HubInfo],
-) -> dict[str, Any]:
-    rules_lines = [
-        "# 图谱生长规则",
-        "",
-        "## 新概念页何时升格",
-        "",
-        f"- 一个概念至少在 `{GRAPH_CONCEPT_PROMOTION_MIN_LESSONS}` 节已整理课次里进入 `主题` 或 `本节提到的概念`，才考虑新建概念页。",
-        "- 如果只是课堂举例、延伸阅读或一次性提到，不升格成概念页。",
-        "- 已经有概念页的条目，优先补它和旧图谱的连接，而不是重复建页。",
-        "",
-        "## 新 hub 何时增加",
-        "",
-        f"- 至少 `{GRAPH_HUB_SUGGESTION_MIN_CONCEPTS}` 个已建概念页在至少 `{GRAPH_HUB_SUGGESTION_MIN_SHARED_LESSONS}` 节课中反复共同出现，才考虑新开一个章节 hub。",
-        "- 如果这些概念已经被现有 hub 吸收，就继续补链，不再重复拆 hub。",
-        "- 只有当一组概念开始形成稳定的方法链或章节主线时，才值得长新 hub。",
-        "",
-        "## 不自动升格的情况",
-        "",
-        "- 只在一节课出现一次的术语。",
-        "- 纯 PPT 页面标题、临时例子、教材页码、延伸阅读或课堂闲谈。",
-        "- 还没有进入课程主线、也没有和旧图谱形成连接的孤立词语。",
-    ]
-
-    concept_candidates, hub_suggestions = build_graph_growth_candidates(lesson_summaries, concept_summaries, hubs)
-    suggestion_lines = [
-        "# 概念生长建议",
-        "",
-        "## 待升格概念",
-        "",
-    ]
-    if concept_candidates:
-        for item in concept_candidates:
-            suggestion_lines.append(
-                f"- `{item['concept']}`：已在 {item['lesson_count']} 节已整理课次中出现，可考虑新建概念页。"
-            )
-            suggestion_lines.append(f"  涉及课次：{ '；'.join(item['lessons']) }")
-    else:
-        suggestion_lines.append("- 当前没有达到升格阈值但尚未建页的新概念。")
-    suggestion_lines.extend(["", "## 待增加 hub", ""])
-    if hub_suggestions:
-        for item in hub_suggestions:
-            suggestion_lines.append(f"- 候选概念组：{ '、'.join(item['concepts']) }")
-            suggestion_lines.append(f"  共同出现课次：{ '；'.join(item['shared_lessons']) }")
-    else:
-        suggestion_lines.append("- 当前没有达到新 hub 阈值的稳定概念组。")
-    return {
-        "rules_excerpt": rules_lines,
-        "suggestions_excerpt": suggestion_lines,
-        "concept_candidates": concept_candidates,
-        "hub_suggestions": hub_suggestions,
-        "thresholds": {
-            "concept_promotion_min_lessons": GRAPH_CONCEPT_PROMOTION_MIN_LESSONS,
-            "hub_suggestion_min_concepts": GRAPH_HUB_SUGGESTION_MIN_CONCEPTS,
-            "hub_suggestion_min_shared_lessons": GRAPH_HUB_SUGGESTION_MIN_SHARED_LESSONS,
-        },
-    }
-
-
-def summarize_hubs(hubs: list[HubInfo]) -> list[dict[str, Any]]:
-    return [
-        {
-            "title": hub.title,
-            "file_name": hub.file_name,
-            "concept_count": len(hub.concepts),
-            "concepts": hub.concepts[:8],
-        }
-        for hub in hubs
-    ]
-
-
 def load_recent_lesson_context(course_dir: Path, current_title: str, limit: int = 4) -> list[dict[str, Any]]:
     lessons: list[dict[str, Any]] = []
     for path in lesson_note_paths(course_dir):
@@ -1203,7 +545,7 @@ def load_recent_lesson_context(course_dir: Path, current_title: str, limit: int 
         source = str(frontmatter.get("source") or "")
         if source in PENDING_LESSON_SOURCES:
             continue
-        mainline = first_nonempty_bullets(body, ["本节主线"])
+        mainline = re.findall(r"(?m)^##[ #]+(.+)$", body) or first_nonempty_bullets(body, ["本节主线"])
         concepts = listify(frontmatter.get("concepts"))
         lessons.append(
             {
@@ -1218,34 +560,17 @@ def load_recent_lesson_context(course_dir: Path, current_title: str, limit: int 
     return lessons[-limit:]
 
 
-def load_graph_growth_context(course_name: str, course_dir: Path, hubs: list[HubInfo]) -> dict[str, Any]:
-    concept_dir = course_dir.parent.parent / "02-Concepts" / course_name
-    lesson_summaries = normalize_lesson_frontmatter(course_name, course_dir)
-    concept_summaries = normalize_concept_frontmatter(course_name, concept_dir, hubs)
-    return build_graph_growth_context(lesson_summaries, concept_summaries, hubs)
-
-
 def build_course_alignment_context(
     course_name: str,
     course_dir: Path,
-    hubs: list[HubInfo],
     current_title: str,
-    current_concepts: list[str],
 ) -> dict[str, Any]:
     recent_lessons = load_recent_lesson_context(course_dir, current_title)
-    hub_titles = [hub.title for hub in hubs]
-    hub_concepts = {concept for hub in hubs for concept in hub.concepts}
-    matched = [concept for concept in current_concepts if concept in hub_concepts]
-    unmatched = [concept for concept in current_concepts if concept not in hub_concepts]
     return {
         "course_name": course_name,
-        "hub_titles": hub_titles,
         "recent_lessons": recent_lessons,
-        "current_concepts_in_graph": matched,
-        "current_concepts_outside_graph": unmatched,
         "course_alignment_checklist": [
             "判断当前课次主线是否与最近 2-4 节课的主题连续，而不是跳到别的课程域。",
-            "判断当前概念候选是否大多落在现有 hub 或现有概念网里；若大多不在图谱中，需警惕串课或 OCR 带偏。",
             "如果出现阅读延伸、教材提示或课堂闲谈，只能作为次要信息，不要让它们主导正式课次纪要。",
         ],
     }
@@ -1264,7 +589,6 @@ def save_course_config(config_path: Path, config: dict[str, Any]) -> None:
 def build_course_config(
     course_name: str,
     config_path: Path,
-    hubs: list[HubInfo],
     args: argparse.Namespace,
 ) -> dict[str, Any]:
     existing = load_course_config(config_path)
@@ -1295,62 +619,10 @@ def build_course_config(
         "teacher_review_max_windows": args.teacher_review_max_windows,
         "ignored_replay_dates": parse_csv(args.ignore_replay_dates) or existing.get("ignored_replay_dates", []),
         "ignored_replay_sub_ids": parse_csv(args.ignore_replay_sub_ids) or existing.get("ignored_replay_sub_ids", []),
-        "chapter_hubs": [{"file": hub.file_name, "title": hub.title, "concepts": hub.concepts} for hub in hubs],
     }
     persisted = {key: value for key, value in config.items() if key not in {"lightweight_teacher_review", "teacher_review_max_windows"}}
-    save_course_config(config_path, persisted)
+    save_course_config(config_path, {**existing, **persisted})
     return config
-
-
-def ensure_course_config(
-    vault_dir: Path,
-    course_name: str,
-    hubs: list[HubInfo],
-    args: argparse.Namespace,
-) -> tuple[Path, Path, Path, dict[str, Any]]:
-    course_dir, concept_dir = ensure_course_workspace(vault_dir, course_name)
-    config_path = course_dir / "course-config.json"
-    config = build_course_config(course_name, config_path, hubs, args)
-    return course_dir, concept_dir, config_path, config
-
-
-def ensure_semantic_graph_bootstrap(
-    course_name: str,
-    course_dir: Path,
-    config: dict[str, Any],
-    _lesson_title: str,
-    _concept_candidates: list[str],
-    mode: str,
-) -> tuple[list[HubInfo], list[str], dict[str, Any]]:
-    vault_dir = course_dir.parent.parent
-    concept_dir = vault_dir / "02-Concepts" / course_name
-    existing_concepts = load_existing_course_concepts(vault_dir, course_name)
-    hubs = [
-        HubInfo(
-            file_name=str(item.get("file", "")),
-            title=str(item.get("title", "")),
-            source_heading=str(item.get("title", "")),
-            concepts=listify(item.get("concepts")),
-        )
-        for item in config.get("chapter_hubs", [])
-        if isinstance(item, dict)
-    ]
-    bootstrap_info = {
-        "created": False,
-        "reason": "",
-        "hub_title": "",
-        "hub_file": "",
-        "concepts": [],
-    }
-    if mode not in SEMANTIC_REBUILD_MODES:
-        bootstrap_info["reason"] = "non_semantic_mode"
-        return hubs, existing_concepts, bootstrap_info
-    if hubs or existing_concepts:
-        bootstrap_info["reason"] = "graph_already_exists"
-        return hubs, existing_concepts, bootstrap_info
-
-    bootstrap_info["reason"] = "bootstrap_disabled"
-    return hubs, existing_concepts, bootstrap_info
 
 
 def normalize_sub_title(sub_title: str) -> str:
@@ -2245,18 +1517,19 @@ def build_semantic_rebuild_prompt(mode: str) -> str:
             "- 最终 Markdown 不得出现 `代表性表达`、`转写里比较能代表`、`转写分段`、`课堂讲解与主题推进`、`整理时建议` 等中间产物痕迹。",
             "- 覆盖各主要讲授区间的实质内容，正文按推理或操作顺序组织；区间覆盖记录保存在库外。",
             "- 必须捕捉高价值课堂信号：考试、作业、截止时间、提交格式、成绩占比、阅读要求、老师反复强调的重点、易错点、公式、定理、定义和例子。",
-            "- 如果老师明确说某内容重要、可能考试、容易混淆、经常出错或课后需要复习，应保留在正文或 `待核对` 中。",
-            "- 如果证据不足，把事项放进 `待核对`；不要把弱证据改写成确定结论。",
+            "- 如果老师明确说某内容重要、可能考试、容易混淆、经常出错或课后需要复习，应保留在对应的讲授位置。",
+            "- 如果证据不足，在原处标明不确定的具体条件；不要把弱证据改写成确定结论。",
             "- 先判断课程领域，再选择表达方式：数学/统计重建对象、假设、公式、定理、证明思路和例子；工科/计算机重建系统、算法、约束、步骤、实验和权衡；文科/社科/思政重建概念、论点、背景、材料、案例和教师评价重点；实验/项目课重建任务、工具、交付物、操作步骤和评分要求。",
             "- 按实际教学内容组织章节，不预设主题数量；补充资料标明来源与授课边界。",
             "- 在主要主题、例题和重要要求旁保留必要时间定位，例如 `03:29-18:58` 或 `49:40-01:05:29`；连续内容可共用来源标记。超过 1 小时必须写三段式 `HH:MM:SS`。多种音频须注明来源，采集起点、偏移计算和课间起止留在库外。",
-            "- 已有概念页必须在 `主题`、`本节主线 / 内容纪要`、`本节提到的概念` 中作为 wiki link 出现。",
             "- 不要预设这门课属于统计、数学、工科或文科中的任何一类，先做课程域判断，再写正文。",
+            "- 按课堂时间顺序还原推进：从教师提出的问题出发，写清已有结论、遇到的限制、下一步依据及实际结论。每次换问题才另起大节。",
+            "- 完整讲授课使用 ## 1. 主题 与 ### 1.1 子问题、### 1.2 方法 等分级标题。标题写具体对象与关系。连续课件页可共用小节，短通知按实写。",
+            "- 同层并列内容用分点或对照表。例题保留原题、原图与条件；逐步写明所用关系、代入、单位和检验。算法说明教师给出的选择特征、适用场景和区别。",
+            "- 用固定图片就近呈现原页与板书，每张图下先写本图的讲解再进入下一图。概念就地解释；作业与考试要求放在实际提到处。",
+            "- 发布范围为课程总览、课次、资料。仅整理来源支持的内容，保留课堂提问和实际解法；教师留问按原范围记录，禁止自编算例、自测和补答。",
             concept_rule,
-            "- 事务信息只写高置信度结论；不确定项放进 `待核对`。",
             "- 不要补出课程转写 / PPT / 教师流片段都没有支持的新结论。",
-            "- 先阅读 packet 里的 `course_alignment` 和 `graph_growth`，先判断课程域是否对齐，再决定正文怎么写。",
-            "- 对概念升格和 hub 增长只给建议，不要在没有上下文支持时擅自扩张图谱。",
         ]
     )
 
@@ -2425,420 +1698,6 @@ def ensure_replay_extracts(
     }
 
 
-def build_replay_draft_note(
-    config: dict[str, Any],
-    course_name: str,
-    course_dir: Path,
-    lesson_item: dict[str, Any],
-    lesson_dir: Path,
-) -> dict[str, Any]:
-    metadata_path = lesson_dir / "metadata.json"
-    if not metadata_path.exists():
-        return {"status": "skipped", "reason": "missing_metadata", "sub_id": lesson_item["sub_id"]}
-    metadata = read_json(metadata_path)
-    outline_dir = lesson_dir / "ppt_outline"
-    outline_slides = load_outline_slides(outline_dir)
-    transcript_segments = load_transcript_segments(lesson_dir)
-    diagnosis = build_replay_diagnosis(metadata, transcript_segments, outline_slides)
-    date = lesson_item.get("date") or lesson_date_from_name(str(metadata.get("start_at", "")))
-    sub_title = normalize_sub_title(lesson_item.get("sub_title") or metadata.get("sub_title", lesson_item["sub_id"]))
-    lesson_title = f"{date} {sub_title}".strip()
-    lesson_path = course_dir / "课次" / f"{lesson_title}.md"
-    if lesson_path.exists():
-        existing_frontmatter, _ = extract_frontmatter_and_body(read_text(lesson_path))
-        existing_source = str(existing_frontmatter.get("source") or "")
-        if existing_source not in GENERATED_REPLAY_SOURCES:
-            return {
-                "status": "skipped",
-                "reason": "existing_non_generated_note",
-                "sub_id": lesson_item["sub_id"],
-                "path": str(lesson_path),
-            }
-        if existing_source == "buaa-replay-semantic-rebuild" or bool(existing_frontmatter.get("semantic_rebuild_completed")):
-            return {
-                "status": "skipped",
-                "reason": "existing_semantic_note",
-                "sub_id": lesson_item["sub_id"],
-                "path": str(lesson_path),
-            }
-        lesson_path.unlink()
-
-    transcript_path = lesson_dir / "transcript.txt"
-    assignment_hits = collect_transcript_hits(transcript_path, ["作业", "习题", "练习"])
-    exam_hits = collect_transcript_hits(transcript_path, ["考试", "期中", "期末"])
-    notice_hits = collect_transcript_hits(transcript_path, ["通知", "下周", "提交", "截止"])
-    transcript_sections = build_transcript_fallback_sections(transcript_segments, transcript_path)
-    mainline = build_final_mainline(transcript_sections)
-    if not mainline:
-        mainline = ["本节主要内容仍需结合课程转写与教师流进一步整理。"]
-
-    lines = [
-        f"# {lesson_title}",
-        "",
-        "## 元信息",
-        "",
-        f"- 课程：[[01-Courses/{course_name}/00-课程总览]]",
-        f"- 日期：{date}",
-        f"- 节次：{sub_title}",
-        f"- 来源：BUAA 课程回放草稿（课程转写主线）",
-        f"- 回放子课 ID：{lesson_item['sub_id']}",
-        f"- 默认回放流：{metadata.get('preferred_stream', config.get('preferred_replay_stream', 'teacher'))}",
-        f"- 回放页：{lesson_item.get('livingroom_url', '')}",
-        "",
-        "## 本节主线",
-        "",
-    ]
-    lines.extend(f"- {item}" for item in mainline)
-    lines.extend(["", "## 内容纪要", ""])
-    if transcript_sections:
-        for section in transcript_sections:
-            start_text = format_seconds(section.get("start_sec", 0))
-            end_text = format_seconds(section.get("end_sec", 0))
-            lines.append(f"### {display_section_title(section)}")
-            lines.append("")
-            if start_text and end_text:
-                lines.append(f"时间参考：约 `{start_text}-{end_text}`")
-            elif start_text:
-                lines.append(f"时间参考：约 `{start_text}`")
-            lines.append("")
-            transcript_lines = transcript_lines_in_range(
-                transcript_segments,
-                float(section.get("start_sec", 0)),
-                float(section.get("end_sec", 0)),
-            )
-            bullets = render_final_section_bullets(section, transcript_lines)
-            if bullets:
-                lines.extend(f"- {bullet}" for bullet in bullets)
-            else:
-                lines.append("- 当前 transcript 可以支持粗粒度摘要，但这段的稳定要点仍需语义重建进一步压实。")
-            lines.append("")
-    else:
-        lines.extend(
-            [
-                "- 当前课程转写还不足以稳定分出本节结构，建议先做语义重建。",
-                "",
-            ]
-        )
-    lines.extend(["## 课程事务", "", "### 作业", ""])
-    if assignment_hits:
-        lines.extend(f"- {item}" for item in assignment_hits)
-    else:
-        lines.append("- 当前未从转写中识别出稳定的作业信息。")
-    lines.extend(["", "### 考试", ""])
-    if exam_hits:
-        lines.extend(f"- {item}" for item in exam_hits)
-    else:
-        lines.append("- 当前未从转写中识别出稳定的考试安排。")
-    lines.extend(["", "### 通知", ""])
-    if notice_hits:
-        lines.extend(f"- {item}" for item in notice_hits)
-    else:
-        lines.append("- 当前未从转写中识别出稳定的课程通知。")
-    lines.extend(
-        [
-            "",
-            "## 参考材料",
-            "",
-            f"- 回放抽取目录：`{lesson_dir}`",
-        f"- 课程转写：`{transcript_path}`",
-        ]
-    )
-    outline_md_path = outline_dir / "ppt_outline.md"
-    lines.extend(
-        [
-            "",
-            "## 本节提到的概念",
-            "",
-            "- 待补充",
-            "",
-            "## 待核对",
-            "",
-        ]
-    )
-    lines.extend(
-        [
-            "- 如果本节包含课堂展示或学生汇报，需要结合教师流区分“学生展示 / 老师点评 / 正式课程内容”。",
-            "- OCR 可能误识别专有名词、公式和页眉页脚，回看时优先核对关键术语。",
-        ]
-    )
-
-    body = "\n".join(lines)
-    write_text(lesson_path, body)
-    upsert_frontmatter(
-        lesson_path,
-        {
-            "type": "lesson",
-            "course": course_name,
-            "title": lesson_title,
-            "date": date,
-            "source": "buaa-replay-draft",
-            "replay_sub_id": lesson_item["sub_id"],
-            "preferred_stream": metadata.get("preferred_stream", config.get("preferred_replay_stream", "teacher")),
-            "has_ppt_outline": bool(outline_slides),
-            "draft_basis": diagnosis["draft_basis"],
-            "replay_diagnosis": diagnosis["status"],
-        },
-    )
-    return {
-        "status": "created",
-        "sub_id": lesson_item["sub_id"],
-        "path": str(lesson_path),
-        "has_ppt_outline": bool(outline_slides),
-        "outline_group_count": 0,
-    }
-
-
-def build_partial_transcript_note(
-    config: dict[str, Any],
-    course_name: str,
-    course_dir: Path,
-    lesson_item: dict[str, Any],
-    lesson_dir: Path,
-    metadata: dict[str, Any],
-    transcript_segments: list[dict[str, Any]],
-    coverage: dict[str, Any],
-) -> dict[str, Any]:
-    outline_dir = lesson_dir / "ppt_outline"
-    outline_slides = load_outline_slides(outline_dir)
-    existing_concepts = load_existing_course_concepts(course_dir.parent.parent, course_name)
-    existing_concept_set = set(existing_concepts)
-    date = lesson_item.get("date") or lesson_date_from_name(str(metadata.get("start_at", "")))
-    sub_title = normalize_sub_title(lesson_item.get("sub_title") or metadata.get("sub_title", lesson_item["sub_id"]))
-    lesson_title = f"{date} {sub_title}".strip()
-    lesson_path = course_dir / "课次" / f"{lesson_title}.md"
-    start_text = format_seconds(coverage.get("last_transcript_sec", 0))
-    duration_text = format_seconds(coverage.get("duration_sec", 0))
-    transcript_path = lesson_dir / "transcript.txt"
-    lines = [
-        f"# {lesson_title}",
-        "",
-        "## 元信息",
-        "",
-        f"- 课程：[[01-Courses/{course_name}/00-课程总览]]",
-        f"- 日期：{date}",
-        f"- 节次：{sub_title}",
-        "- 来源：BUAA 回放诊断性草稿",
-        f"- 回放子课 ID：{lesson_item['sub_id']}",
-        f"- 默认回放流：{metadata.get('preferred_stream', config.get('preferred_replay_stream', 'teacher'))}",
-        f"- 回放页：{lesson_item.get('livingroom_url', '')}",
-        "",
-        "## 当前判断",
-        "",
-        f"- 当前 transcript 只覆盖到约 `{start_text}`，而整节课时长约 `{duration_text}`，覆盖率约 `{coverage.get('coverage_ratio', 0):.0%}`。",
-        "- 在这种原料条件下，不能直接把 `final` / `final-explained` 的自动重建结果当成正式课次纪要。",
-    ]
-    lines.extend(
-        [
-            "",
-            "## 当前流程暴露的问题",
-            "",
-            "- 原料并非完全缺失，而是 transcript 严重截断，导致 transcript 和 PPT 覆盖范围不一致。",
-            "- 如果继续按正式模式重建，生成器会要么退化成前一节模板，要么过拟合 PPT 页标题，把许多页直接切成低质量小节。",
-            "",
-            "## 下一步建议",
-            "",
-            "- 先不要把这节课记为正式完成稿。",
-            "- 等平台补齐 transcript 后，再重新运行 `final` / `final-explained`。",
-            "- 如果必须现在推进，应改成人工语义重建，而不是直接接受自动结果。",
-            "",
-            "## 参考材料",
-            "",
-            f"- 回放抽取目录：`{lesson_dir}`",
-            f"- Transcript：`{transcript_path}`",
-        ]
-    )
-    lines.extend(
-        [
-            "",
-            "## 待核对",
-            "",
-            "- transcript 是否只是平台阶段性转写，后续还会继续补齐。",
-            "- 当前 PPT 中后半段的技术内容在这节里究竟展开到了哪一层。",
-            "- 若继续推进，这节应优先做人工重写，而不是直接接受自动生成结果。",
-        ]
-    )
-    body = "\n".join(lines)
-    write_text(lesson_path, body)
-    review_items = [
-        f"当前 transcript 只覆盖到约 {start_text}，而整节课时长约 {duration_text}，覆盖率明显不足。",
-        "在 transcript 与 PPT 覆盖范围严重不一致的情况下，自动重建结果不能直接视为正式纪要。",
-    ]
-    upsert_frontmatter(
-        lesson_path,
-        {
-            "type": "lesson",
-            "course": course_name,
-            "title": lesson_title,
-            "date": date,
-            "source": "buaa-replay-partial-transcript",
-            "replay_sub_id": lesson_item["sub_id"],
-            "preferred_stream": metadata.get("preferred_stream", config.get("preferred_replay_stream", "teacher")),
-            "has_ppt_outline": bool(outline_slides),
-            "has_teacher_review": False,
-            "draft_basis": "partial_transcript_plus_ppt" if outline_slides else "partial_transcript_only",
-            "replay_diagnosis": "partial_transcript",
-            "rebuild_mode": "partial-transcript-diagnostic",
-            "has_semantic_rebuild_packet": False,
-            "concepts": [],
-            "review_items": review_items,
-            "transcript_coverage_ratio": coverage.get("coverage_ratio", 0),
-            "transcript_last_sec": coverage.get("last_transcript_sec", 0),
-            "transcript_duration_sec": coverage.get("duration_sec", 0),
-        },
-    )
-    return {
-        "status": "created",
-        "sub_id": lesson_item["sub_id"],
-        "path": str(lesson_path),
-        "has_ppt_outline": bool(outline_slides),
-        "has_teacher_review": False,
-        "has_semantic_rebuild_packet": False,
-        "section_count": 0,
-        "diagnostic": "partial_transcript",
-        "transcript_coverage_ratio": coverage.get("coverage_ratio", 0),
-    }
-
-
-def build_waiting_transcript_note(
-    config: dict[str, Any],
-    course_name: str,
-    course_dir: Path,
-    lesson_item: dict[str, Any],
-    lesson_dir: Path,
-    metadata: dict[str, Any],
-) -> dict[str, Any]:
-    outline_dir = lesson_dir / "ppt_outline"
-    outline_slides = load_outline_slides(outline_dir)
-    date = lesson_item.get("date") or lesson_date_from_name(str(metadata.get("start_at", "")))
-    sub_title = normalize_sub_title(lesson_item.get("sub_title") or metadata.get("sub_title", lesson_item["sub_id"]))
-    lesson_title = f"{date} {sub_title}".strip()
-    lesson_path = course_dir / "课次" / f"{lesson_title}.md"
-    lines = [
-        f"# {lesson_title}",
-        "",
-        "## 元信息",
-        "",
-        f"- 课程：[[01-Courses/{course_name}/00-课程总览]]",
-        f"- 日期：{date}",
-        f"- 节次：{sub_title}",
-        "- 来源：BUAA 待转写占位页",
-        f"- 回放子课 ID：{lesson_item['sub_id']}",
-        f"- 默认回放流：{metadata.get('preferred_stream', config.get('preferred_replay_stream', 'teacher'))}",
-        f"- 回放页：{lesson_item.get('livingroom_url', '')}",
-        "",
-        "## 当前判断",
-        "",
-        "- 平台当前还没有提供可用 transcript，因此不能正式重建课次纪要。",
-    ]
-    lines.extend(
-        [
-            "",
-            "## 下一步建议",
-            "",
-            "- 先等待平台补齐 transcript，再重跑正式重建。",
-            "- 如果这节课必须优先推进，应改成人工语义重写，而不是直接接受脚本 seed。",
-            "",
-            "## 参考材料",
-            "",
-            f"- 回放抽取目录：`{lesson_dir}`",
-            f"- Transcript：`{lesson_dir / 'transcript.txt'}`",
-        ]
-    )
-    write_text(lesson_path, "\n".join(lines))
-    upsert_frontmatter(
-        lesson_path,
-        {
-            "type": "lesson",
-            "course": course_name,
-            "title": lesson_title,
-            "date": date,
-            "source": "buaa-replay-waiting-transcript",
-            "replay_sub_id": lesson_item["sub_id"],
-            "preferred_stream": metadata.get("preferred_stream", config.get("preferred_replay_stream", "teacher")),
-            "has_transcript": False,
-            "has_ppt_outline": bool(outline_slides),
-            "draft_basis": "waiting_transcript",
-            "rebuild_mode": "pending-transcript",
-            "has_semantic_rebuild_packet": False,
-            "concepts": [],
-            "review_items": ["平台当前还没有提供可用 transcript，暂时不能正式重建课次纪要。"],
-        },
-    )
-    return {
-        "status": "created",
-        "sub_id": lesson_item["sub_id"],
-        "path": str(lesson_path),
-        "has_ppt_outline": bool(outline_slides),
-        "has_teacher_review": False,
-        "has_semantic_rebuild_packet": False,
-        "diagnostic": "waiting_transcript",
-    }
-
-
-def build_needs_review_note(
-    course_name: str,
-    course_dir: Path,
-    lesson_item: dict[str, Any],
-    lesson_dir: Path,
-    metadata: dict[str, Any],
-    summary_coverage: dict[str, Any],
-    outline_slides: list[dict[str, Any]],
-) -> dict[str, Any]:
-    date = lesson_item.get("date") or lesson_date_from_name(str(metadata.get("start_at", "")))
-    sub_title = normalize_sub_title(lesson_item.get("sub_title") or metadata.get("sub_title", lesson_item["sub_id"]))
-    lesson_title = f"{date} {sub_title}".strip()
-    lesson_path = course_dir / "课次" / f"{lesson_title}.md"
-    covered_until_text = format_seconds(summary_coverage.get("covered_until_sec", 0))
-    lines = [
-        f"# {lesson_title}",
-        "",
-        "## 当前判断",
-        "",
-        f"- transcript 已可用，但当前自动摘要只稳定覆盖到约 `{covered_until_text}`。",
-        f"- 摘要覆盖率约 `{summary_coverage.get('coverage_ratio', 0):.0%}`，因此这节课目前只能记为 `needs review`，不能当正式课次页。",
-        "- 这通常说明 transcript 主线尚未被完整提炼，应继续做语义重建，而不是直接落正式笔记。",
-        "",
-        "## 参考材料",
-        "",
-        f"- 回放抽取目录：`{lesson_dir}`",
-        f"- Transcript：`{lesson_dir / 'transcript.txt'}`",
-    ]
-    if outline_slides:
-        lines.append("- PPT 提纲可用于定位课件；请按本节教学画像完整核对原页与语音，不能把提纲当作已读原课件。")
-    write_text(lesson_path, "\n".join(lines))
-    upsert_frontmatter(
-        lesson_path,
-        {
-            "type": "lesson",
-            "course": course_name,
-            "title": lesson_title,
-            "date": date,
-            "source": "buaa-replay-needs-review",
-            "replay_sub_id": lesson_item["sub_id"],
-            "preferred_stream": metadata.get("preferred_stream", "teacher"),
-            "has_transcript": True,
-            "has_ppt_outline": bool(outline_slides),
-            "draft_basis": "transcript_primary",
-            "replay_diagnosis": "needs_review",
-            "rebuild_mode": "needs-review",
-            "has_semantic_rebuild_packet": False,
-            "concepts": [],
-            "review_items": [
-                "transcript 已可用，但当前摘要覆盖不完整，需继续语义重建后才能视为正式课次页。"
-            ],
-        },
-    )
-    return {
-        "status": "created",
-        "sub_id": lesson_item["sub_id"],
-        "path": str(lesson_path),
-        "has_ppt_outline": bool(outline_slides),
-        "has_teacher_review": False,
-        "has_semantic_rebuild_packet": False,
-        "diagnostic": "needs_review",
-    }
-
-
 def build_replay_final_note(
     config: dict[str, Any],
     course_name: str,
@@ -2856,26 +1715,8 @@ def build_replay_final_note(
     transcript_segments = load_transcript_segments(lesson_dir)
     diagnosis = build_replay_diagnosis(metadata, transcript_segments, outline_slides)
     transcript_path = lesson_dir / "transcript.txt"
-    if diagnosis["status"] == "waiting_transcript":
-        return build_waiting_transcript_note(
-            config,
-            course_name,
-            course_dir,
-            lesson_item,
-            lesson_dir,
-            metadata,
-        )
-    if diagnosis["status"] == "partial_transcript":
-        return build_partial_transcript_note(
-            config,
-            course_name,
-            course_dir,
-            lesson_item,
-            lesson_dir,
-            metadata,
-            transcript_segments,
-            diagnosis["coverage"],
-        )
+    if diagnosis["status"] in {"waiting_transcript", "partial_transcript"}:
+        return {"status": diagnosis["status"], "sub_id": lesson_item["sub_id"], "diagnosis": diagnosis}
     sections = build_transcript_fallback_sections(transcript_segments, transcript_path)
     affairs = build_replay_affairs_summary(transcript_path)
     teacher_review = load_teacher_review_payload(lesson_dir)
@@ -2897,14 +1738,6 @@ def build_replay_final_note(
                 "path": str(lesson_path),
             }
 
-    section_contexts: list[tuple[dict[str, Any], list[str]]] = []
-    for section in sections:
-        transcript_lines = transcript_lines_in_range(
-            transcript_segments, float(section.get("start_sec", 0)), float(section.get("end_sec", 0))
-        )
-        section["role"] = infer_section_role(section, transcript_lines)
-        section["display_title"] = display_section_title(section)
-        section_contexts.append((section, transcript_lines))
     sections = append_transcript_tail_section_if_needed(sections, transcript_segments)
     section_contexts = []
     for section in sections:
@@ -2916,254 +1749,95 @@ def build_replay_final_note(
         section_contexts.append((section, transcript_lines))
     summary_coverage = summary_coverage_info(transcript_segments, sections)
     if summary_coverage["insufficient"]:
-        return build_needs_review_note(
-            course_name,
-            course_dir,
-            lesson_item,
-            lesson_dir,
-            metadata,
-            summary_coverage,
-            outline_slides,
+        return {"status": "needs_review", "sub_id": lesson_item["sub_id"], "coverage": summary_coverage}
+    section_payloads = []
+    transcript_overview = transcript_overview_payload(transcript_segments)
+    packet_mode = "final-lite" if mode == "final-lite" else "final-explained"
+    for section, _ in section_contexts:
+        start_text = format_seconds(section.get("start_sec", 0))
+        end_text = format_seconds(section.get("end_sec", 0))
+        section_payloads.append(
+            {
+                "kind": section.get("kind", ""),
+                "role": section.get("role", "lecture"),
+                "title": section["display_title"],
+                "source_title": section["title"],
+                "start_sec": float(section.get("start_sec", 0)),
+                "end_sec": float(section.get("end_sec", 0)),
+                "time_range": f"{start_text}-{end_text}" if start_text and end_text else start_text or end_text or "",
+                "evidence_policy": "Use this only as a time window. Read transcript.txt before writing; do not quote raw ASR snippets.",
+            }
         )
-    hubs, existing_concepts, _graph_bootstrap = ensure_semantic_graph_bootstrap(
+    course_alignment = build_course_alignment_context(
         course_name,
         course_dir,
-        config,
         lesson_title,
-        [],
-        mode,
     )
-    existing_concept_set = set(existing_concepts)
-    mainline_items = build_final_mainline(sections)
-    section_payloads: list[dict[str, Any]] = []
-    semantic_artifacts: dict[str, str] = {}
-    transcript_overview = transcript_overview_payload(transcript_segments)
-    packet_mode = "final-explained" if mode == "final" else mode
-    semantic_mode = packet_mode in SEMANTIC_REBUILD_MODES
-
-    lines = [
-        f"# {lesson_title}",
-        "",
-        "## 元信息",
-        "",
-        f"- 课程：[[01-Courses/{course_name}/00-课程总览]]",
-        f"- 日期：{date}",
-        f"- 节次：{sub_title}",
-        "- 来源：BUAA 课程回放重建纪要",
-        f"- 回放子课 ID：{lesson_item['sub_id']}",
-        f"- 默认回放流：{metadata.get('preferred_stream', config.get('preferred_replay_stream', 'teacher'))}",
-        f"- 回放页：{lesson_item.get('livingroom_url', '')}",
-        "",
-        "## 本节主线",
-        "",
-    ]
-    lines.extend(f"- {item}" for item in mainline_items)
-    lines.extend(["", "## 内容纪要", ""])
-    if section_contexts:
-        for section, transcript_lines in section_contexts:
-            lines.append(f"### {section['display_title']}")
-            lines.append("")
-            start_text = format_seconds(section.get("start_sec", 0))
-            end_text = format_seconds(section.get("end_sec", 0))
-            if start_text and end_text:
-                lines.append(f"时间参考：约 `{start_text}-{end_text}`")
-                lines.append("")
-            for bullet in render_final_section_bullets(section, transcript_lines):
-                lines.append(f"- {bullet}")
-            lines.append("")
-            section_payloads.append(
-                {
-                    "kind": section.get("kind", ""),
-                    "role": section.get("role", "lecture"),
-                    "title": section["display_title"],
-                    "source_title": section["title"],
-                    "start_sec": float(section.get("start_sec", 0)),
-                    "end_sec": float(section.get("end_sec", 0)),
-                    "time_range": f"{start_text}-{end_text}" if start_text and end_text else start_text or end_text or "",
-                    "evidence_policy": "Use this only as a time window. Read transcript.txt before writing; do not quote raw ASR snippets.",
-                }
-            )
-    else:
-        lines.extend(["- 当前材料还不足以稳定重建成最终纪要。", ""])
-
-    lines.extend(["## 课程事务", "", "### 作业", ""])
-    lines.extend(f"- {item}" for item in affairs["assignment"])
-    lines.extend(["", "### 考试", ""])
-    lines.extend(f"- {item}" for item in affairs["exam"])
-    lines.extend(["", "### 课程安排", ""])
-    lines.extend(f"- {item}" for item in affairs["arrangement"])
-    lines.extend(
-        [
-            "",
-            "### 阅读建议",
-            "",
-            "- 回看这一节时，可以先抓住三件事：这节课想解决什么问题、方法主线是什么、例子或应用场景为什么会被反复强调。",
-            "- 如果后续要整理概念页，建议优先沉淀本节最稳定的几个主题，再回头补术语和公式细节。",
-            "",
-            "### 通知",
-            "",
-        ]
-    )
-    lines.extend(f"- {item}" for item in affairs["notice"])
-    if teacher_review_windows:
-        lines.extend(
-            [
-                "",
-                "### 事务复核",
-                "",
-                "- 当前只准备了教师流事务片段，尚未自动改写为“已复核结论”。",
-                "- 只有后续 agent 复核或二次流程确认后，才应把相关条目标成“已通过教师流复核”。",
-                "",
-            ]
-        )
-        if teacher_review_confirmed:
-            lines.append("#### 已通过教师流复核")
-            lines.append("")
-            lines.extend(f"- {item}" for item in teacher_review_confirmed)
-            lines.append("")
-        if teacher_review_questions:
-            lines.append("#### 推荐优先确认")
-            lines.append("")
-            lines.extend(f"- {item}" for item in teacher_review_questions[:3])
-            lines.append("")
-        for window in teacher_review_windows:
-            lines.append(f"- 时间：`{window.get('start_hms', '')}-{window.get('end_hms', '')}`")
-            if window.get("excerpts"):
-                lines.append(f"  摘录：{'；'.join(window.get('excerpts', [])[:3])}")
-            lines.append(f"  教师流片段：`{window.get('clip_path', '')}`")
-    lines.extend(
-        [
-            "",
-            "## 参考材料",
-            "",
-            f"- 回放抽取目录：`{lesson_dir}`",
-            f"- Transcript：`{transcript_path}`",
-        ]
-    )
-    if semantic_mode:
-        course_alignment = build_course_alignment_context(
-            course_name,
-            course_dir,
-            hubs,
-            lesson_title,
-            [],
-        )
-        semantic_packet = {
-            "mode": packet_mode,
-            "course_name": course_name,
-            "lesson_title": lesson_title,
-            "lesson_note_path": str(lesson_path),
-            "lesson_dir": str(lesson_dir),
-            "metadata": {
-                "date": date,
-                "sub_title": sub_title,
-                "replay_sub_id": lesson_item["sub_id"],
-                "preferred_stream": metadata.get("preferred_stream", config.get("preferred_replay_stream", "teacher")),
-                "livingroom_url": lesson_item.get("livingroom_url", ""),
-                "has_ppt_outline": bool(outline_slides),
-                "has_ppt_artifact": diagnosis["has_ppt_artifact"],
-                "has_teacher_review": bool(teacher_review_windows),
-                "source_profile": diagnosis["source_profile"],
-                "section_strategy": diagnosis["section_strategy"],
-            },
-            "teaching_profile": load_profile(course_dir, {
-                "course_name": course_name,
-                "academic_term": config.get("academic_term", ""),
-                "lesson_id": str(lesson_item["sub_id"]),
-                "teacher": metadata.get("teacher", metadata.get("lecturer", "")),
-                "chapter": metadata.get("chapter", ""),
-                "date": date,
-            }),
-            "constraints": {
-                "source_policy_from_teaching_profile": True,
-                "complete_transcript_and_relevant_courseware_required": True,
-                "keep_uncertainty_explicit": True,
-                "concept_links_required": True,
-                "allow_short_concept_explanations": mode == "final-explained",
-            },
-            "transcript_overview": transcript_overview,
-            "sections": section_payloads,
-            "affairs": affairs,
-            "review_items": review_items,
-            "teacher_review": {
-                "confirmed_items": teacher_review_confirmed,
-                "review_questions": teacher_review_questions,
-                "windows": teacher_review_windows,
-            },
-            "course_context": {
-                "hub_summaries": summarize_hubs(hubs),
-                "graph_growth": load_graph_growth_context(course_name, course_dir, hubs),
-                "recent_lessons": course_alignment.get("recent_lessons", []),
-            },
-            "course_alignment": course_alignment,
-            "replay_diagnosis": diagnosis,
-            "references": {
-                "transcript": str(transcript_path),
-                "ppt_outline": str(outline_dir / "ppt_outline.md"),
-                "teacher_review": str(lesson_dir / "teacher_review" / "teacher_review.json"),
-                "course_overview": str(course_dir / "00-课程总览.md"),
-            },
-        }
-        semantic_artifacts = write_semantic_rebuild_artifacts(lesson_dir, semantic_packet, packet_mode)
-        return {
-            "status": "pending_semantic",
-            "sub_id": lesson_item["sub_id"],
-            "path": str(lesson_path),
-            "has_ppt_outline": bool(outline_slides),
-            "has_teacher_review": bool(teacher_review_windows),
-            "has_semantic_rebuild_packet": True,
-            "semantic_rebuild_input": semantic_artifacts.get("input_path", ""),
-            "quality_gate": "final_note_must_be_written_by_agent_and_pass_validate_final_note",
-            "section_count": len(sections),
-        }
-        lines.append(f"- 语义重建输入：`{semantic_artifacts['input_path']}`")
-        lines.append(f"- 语义重建提示：`{semantic_artifacts['prompt_path']}`")
-    if teacher_review_windows:
-        lines.append(f"- 教师流事务复核：`{lesson_dir / 'teacher_review' / 'teacher_review.json'}`")
-    lines.extend(["", "## 待核对", ""])
-    lines.extend(f"- {item}" for item in review_items)
-
-    body = "\n".join(lines)
-    quality_issues = validate_markdown_text(body)
-    if quality_issues:
-        if lesson_path.exists():
-            lesson_path.unlink()
-        return {
-            "status": "blocked_by_quality_gate",
-            "sub_id": lesson_item["sub_id"],
-            "path": str(lesson_path),
-            "quality_issues": quality_issues,
-        }
-    write_text(lesson_path, body)
-    upsert_frontmatter(
-        lesson_path,
-        {
-            "type": "lesson",
-            "course": course_name,
-            "title": lesson_title,
+    semantic_packet = {
+        "mode": packet_mode,
+        "course_name": course_name,
+        "lesson_title": lesson_title,
+        "lesson_note_path": str(lesson_path),
+        "lesson_dir": str(lesson_dir),
+        "metadata": {
             "date": date,
-            "source": "buaa-replay-rebuild",
+            "sub_title": sub_title,
             "replay_sub_id": lesson_item["sub_id"],
             "preferred_stream": metadata.get("preferred_stream", config.get("preferred_replay_stream", "teacher")),
+            "livingroom_url": lesson_item.get("livingroom_url", ""),
             "has_ppt_outline": bool(outline_slides),
+            "has_ppt_artifact": diagnosis["has_ppt_artifact"],
             "has_teacher_review": bool(teacher_review_windows),
-            "draft_basis": diagnosis["draft_basis"],
-            "replay_diagnosis": diagnosis["status"],
-            "rebuild_mode": mode,
-            "has_semantic_rebuild_packet": bool(semantic_artifacts),
-            "semantic_rebuild_status": "required" if semantic_artifacts else "",
-            "concepts": [],
-            "review_items": review_items,
+            "source_profile": diagnosis["source_profile"],
+            "section_strategy": diagnosis["section_strategy"],
         },
-    )
+        "teaching_profile": load_profile(course_dir, {
+            "course_name": course_name,
+            "academic_term": config.get("academic_term", ""),
+            "lesson_id": str(lesson_item["sub_id"]),
+            "teacher": metadata.get("teacher", metadata.get("lecturer", "")),
+            "chapter": metadata.get("chapter", ""),
+            "date": date,
+        }),
+        "constraints": {
+            "source_policy_from_teaching_profile": True,
+            "complete_transcript_and_relevant_courseware_required": True,
+            "keep_uncertainty_explicit": True,
+            "inline_concepts": True,
+            "chronological_numbered_sections": True,
+            "allow_short_concept_explanations": mode == "final-explained",
+        },
+        "transcript_overview": transcript_overview,
+        "sections": section_payloads,
+        "affairs": affairs,
+        "review_items": review_items,
+        "teacher_review": {
+            "confirmed_items": teacher_review_confirmed,
+            "review_questions": teacher_review_questions,
+            "windows": teacher_review_windows,
+        },
+        "course_context": {
+            "recent_lessons": course_alignment.get("recent_lessons", []),
+        },
+        "course_alignment": course_alignment,
+        "replay_diagnosis": diagnosis,
+        "references": {
+            "transcript": str(transcript_path),
+            "ppt_outline": str(outline_dir / "ppt_outline.md"),
+            "teacher_review": str(lesson_dir / "teacher_review" / "teacher_review.json"),
+            "course_overview": str(course_dir / "00-课程总览.md"),
+        },
+    }
+    semantic_artifacts = write_semantic_rebuild_artifacts(lesson_dir, semantic_packet, packet_mode)
     return {
-        "status": "created",
+        "status": "pending_semantic",
         "sub_id": lesson_item["sub_id"],
         "path": str(lesson_path),
         "has_ppt_outline": bool(outline_slides),
         "has_teacher_review": bool(teacher_review_windows),
-        "has_semantic_rebuild_packet": bool(semantic_artifacts),
+        "has_semantic_rebuild_packet": True,
         "semantic_rebuild_input": semantic_artifacts.get("input_path", ""),
+        "quality_gate": "final_note_must_be_written_by_agent_and_pass_validate_final_note",
         "section_count": len(sections),
     }
 
@@ -3176,8 +1850,6 @@ def build_replay_note(
     lesson_dir: Path,
     mode: str,
 ) -> dict[str, Any]:
-    if mode == "draft":
-        return build_replay_draft_note(config, course_name, course_dir, lesson_item, lesson_dir)
     return build_replay_final_note(config, course_name, course_dir, lesson_item, lesson_dir, mode=mode)
 
 
@@ -3218,15 +1890,6 @@ def draft_replay_lessons(
     for item in selected:
         lesson_dir = output_dir / "lessons" / str(item["sub_id"])
         results.append(build_replay_note(config, course_name, course_dir, item, lesson_dir, mode))
-    for item in results:
-        if item.get("status") != "pending_semantic":
-            continue
-        lesson_path = Path(str(item.get("path") or ""))
-        if not lesson_path.exists():
-            continue
-        frontmatter, _ = extract_frontmatter_and_body(read_text(lesson_path))
-        if str(frontmatter.get("source") or "") in GENERATED_REPLAY_SOURCES and not bool(frontmatter.get("semantic_rebuild_completed")):
-            lesson_path.unlink()
     created = [item for item in results if item.get("status") == "created"]
     pending_semantic = [item for item in results if item.get("status") == "pending_semantic"]
     return {
@@ -3276,7 +1939,7 @@ def sync_buaa_replays(config: dict[str, Any], course_dir: Path, lesson_summaries
     lesson_index_path = output_dir / "lesson_index.json"
     if not lesson_index_path.exists():
         write_text(
-            course_dir / "回放同步.md",
+            output_dir / "reports" / "回放同步.md",
             "\n".join(
                 [
                     "# 回放同步",
@@ -3287,7 +1950,7 @@ def sync_buaa_replays(config: dict[str, Any], course_dir: Path, lesson_summaries
                 ]
             ),
         )
-        write_text(course_dir / "待整理回放.md", "# 待整理回放\n\n- 当前无法生成待整理清单，因为回放同步失败。\n")
+        write_text(output_dir / "reports" / "待整理回放.md", "# 待整理回放\n\n- 当前无法生成待整理清单，因为回放同步失败。\n")
         return {"status": "error", "reason": sync_error or "sync_failed_without_cache"}
 
     lesson_index = json.loads(read_text(lesson_index_path))
@@ -3295,7 +1958,7 @@ def sync_buaa_replays(config: dict[str, Any], course_dir: Path, lesson_summaries
     replay_check = json.loads(read_text(replay_check_path)) if replay_check_path.exists() else {}
     extract_summary_path = output_dir / "course_extract_summary.json"
     extract_summary = json.loads(read_text(extract_summary_path)) if extract_summary_path.exists() else {}
-    summarized_dates = {lesson["date"] for lesson in lesson_summaries if lesson["date"]}
+    reviewed_ids = {row["sub_id"] for row in lesson_summaries if row.get("sub_id")}
     pending_semantic = semantic_rebuild_pending_lessons(course_dir, output_dir)
     pending_semantic_sub_ids = {item["sub_id"] for item in pending_semantic if item.get("sub_id")}
     ignored_dates = set(config.get("ignored_replay_dates", []))
@@ -3320,7 +1983,7 @@ def sync_buaa_replays(config: dict[str, Any], course_dir: Path, lesson_summaries
                 continue
             if item["sub_id"] in pending_semantic_sub_ids:
                 continue
-            if item["date"] not in summarized_dates:
+            if str(item["sub_id"]) not in reviewed_ids:
                 backlog.append(item)
             else:
                 reasons = source_upgrade_reasons(course_dir, output_dir, item)
@@ -3395,7 +2058,7 @@ def sync_buaa_replays(config: dict[str, Any], course_dir: Path, lesson_summaries
             sync_lines.append(f"- {item['date']} {item['sub_title']} ({item['sub_id']})")
     else:
         sync_lines.append("- 课程页当前没有尚未回放的课次。")
-    write_text(course_dir / "回放同步.md", "\n".join(sync_lines))
+    write_text(output_dir / "reports" / "回放同步.md", "\n".join(sync_lines))
 
     backlog_lines = [
         "# 待整理回放",
@@ -3417,7 +2080,7 @@ def sync_buaa_replays(config: dict[str, Any], course_dir: Path, lesson_summaries
         backlog_lines.extend(["", "## 转写覆盖不足", ""])
         for item in partial_transcript:
             backlog_lines.append(f"- [ ] {item['date']} {item['sub_title']} ({item['sub_id']})")
-    write_text(course_dir / "待整理回放.md", "\n".join(backlog_lines))
+    write_text(output_dir / "reports" / "待整理回放.md", "\n".join(backlog_lines))
 
     return {
         "status": "ok_cached" if sync_error else "ok",
@@ -3434,205 +2097,91 @@ def sync_buaa_replays(config: dict[str, Any], course_dir: Path, lesson_summaries
     }
 
 
-def scan_noise(vault_dir: Path) -> dict[str, Any]:
-    findings: list[dict[str, str]] = []
-    for path in vault_dir.rglob("*"):
-        if path.is_dir():
+def reviewed_lessons(output: str, lessons: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Preserve ordinary notes and index replay publications with matching external evidence."""
+    accepted = []
+    for item in lessons:
+        note = Path(item["path"])
+        meta, _ = extract_frontmatter_and_body(read_text(note))
+        sub_id = str(meta.get("replay_sub_id") or "")
+        if not sub_id and not meta.get("has_semantic_rebuild_packet") and not str(meta.get("source", "")).startswith("buaa-replay"):
+            accepted.append(item)
             continue
-        if any(part.startswith(".obsidian") for part in path.parts):
+        if not output or not re.fullmatch(r"[A-Za-z0-9_-]+", sub_id) or meta.get("semantic_rebuild_completed") is not True:
             continue
-        if "04-Templates" in path.parts:
+        review = Path(output) / "lessons" / sub_id / "final_note_review"
+        try:
+            record = read_json(review / "final_note_review_result.json")
+            packet = read_json(review / "final_note_review_input.json")
+            digest = hashlib.sha256(note.read_bytes()).hexdigest()
+            if (packet["hard_gate"]["passed"] is True and record["decision"] == "pass"
+                    and record["finalization_allowed"] is True
+                    and digest == packet["note"]["sha256"] == record["reviewed_note_sha256"]
+                    and not validate_markdown_text(read_text(note))):
+                accepted.append({**item, "sub_id": sub_id})
+        except (OSError, ValueError, KeyError, TypeError):
             continue
-        rel_path = path.relative_to(vault_dir)
-        name = path.name
-        reasons: list[str] = []
-        if re.match(r"^未命名(\s+\d+)?\.(canvas|md|base)$", name):
-            reasons.append("unnamed_draft")
-        if name in {"概念名.md", "课次名.md"}:
-            reasons.append("placeholder_file_name")
-        if path.suffix.lower() in {".md", ".canvas", ".base"}:
-            text = read_text(path)
-            if not text.strip():
-                reasons.append("empty_file")
-            elif any(token in text for token in PLACEHOLDER_TOKENS):
-                reasons.append("placeholder_content")
-        if reasons:
-            findings.append({"path": str(rel_path).replace("\\", "/"), "reasons": ",".join(reasons)})
-    report_lines = [
-        "# 图谱噪声治理",
-        "",
-        f"- 当前识别到可疑噪声文件：{len(findings)}",
-        "",
-        "| 路径 | 原因 | 建议 |",
-        "| --- | --- | --- |",
-    ]
-    for item in findings:
-        report_lines.append(f"| {item['path']} | {item['reasons']} | 迁移到 `05-Inbox`、重命名，或删除占位文件 |")
-    if not findings:
-        report_lines.append("| - | - | 当前没有识别到明显噪声 |")
-    write_text(vault_dir / "03-Admin" / "图谱噪声治理.md", "\n".join(report_lines))
-    return {"noise_count": len(findings), "findings": findings}
+    return accepted
+
+
+def refresh_reading_index(course_dir: Path, lessons: list[dict[str, Any]]) -> None:
+    path = course_dir / "00-课程总览.md"
+    original = path.read_bytes() if path.exists() else None
+    text = original.decode("utf-8") if original is not None else f"# {course_dir.name}\n"
+    links = []
+    for item in sorted(lessons, key=lambda row: (row["date"], row["title"])):
+        target = Path(item["path"]).relative_to(course_dir.parent.parent).with_suffix("").as_posix()
+        links.append(f"- [[{target}|{item['title']}]]")
+    body = "## 课次\n\n" + "\n".join(links)
+    start, end = "<!-- course-lessons:", "<!-- /course-lessons -->"
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    block = f"{start}{digest} -->\n{body}\n{end}"
+    if start in text or end in text:
+        match = re.search(r"<!-- course-lessons:([a-f0-9]{64}) -->\r?\n(.*?)\r?\n<!-- /course-lessons -->", text, re.S)
+        if (not match or text.count(start) != 1 or text.count(end) != 1
+                or hashlib.sha256(match[2].replace("\r\n", "\n").encode()).hexdigest() != match[1]):
+            raise SystemExit(f"课次索引有手动编辑，请核对后合并：{path}")
+        text = text[:match.start()] + block + text[match.end():]
+    elif links:
+        text = text.rstrip() + "\n\n" + block + "\n"
+    if text.encode() != original:
+        if (path.read_bytes() if path.exists() else None) != original:
+            raise SystemExit(f"总览已变化，请重新核对：{path}")
+        path.write_bytes(text.encode())
 
 
 def main() -> None:
     configure_utf8_stdio()
     args = parse_args()
     course_name = sanitize_name(args.course_name)
-    vault_dir = Path(args.vault_dir)
-    ensure_obsidian_ignore_filters(vault_dir)
-    course_dir, concept_dir = ensure_course_workspace(vault_dir, course_name)
-    cleanup_graph_growth_notes(course_dir)
-
-    existing_hub_files = sorted(path for path in concept_dir.glob("[0-9][0-9]-*图谱.md"))
-    main_graph, hubs = infer_hubs_from_graph_entry(course_name, concept_dir, args.rebuild_graph)
-    if hubs and (args.rebuild_graph or not existing_hub_files):
-        write_hub_pages(course_name, concept_dir, hubs)
-    write_graph_entry(course_name, main_graph, hubs)
-
-    concept_summaries: list[dict[str, Any]] = []
-    lesson_summaries: list[dict[str, Any]] = []
-    if not args.skip_frontmatter:
-        concept_summaries, lesson_summaries = ensure_course_summaries(
-            course_name,
-            course_dir,
-            concept_dir,
-            hubs,
-            concept_summaries,
-            lesson_summaries,
-        )
-
-    tracker_names: list[str] = []
-    if not args.skip_trackers:
-        concept_summaries, lesson_summaries = ensure_course_summaries(
-            course_name,
-            course_dir,
-            concept_dir,
-            hubs,
-            concept_summaries,
-            lesson_summaries,
-        )
-        tracker_names = update_course_trackers(
-            course_name,
-            course_dir,
-            concept_dir,
-            hubs,
-            lesson_summaries,
-            concept_summaries,
-        )
-
-    course_dir, concept_dir, config_path, config = ensure_course_config(vault_dir, course_name, hubs, args)
-
-    buaa_sync = {"status": "skipped", "reason": "disabled"}
+    vault_dir = Path(args.vault_dir).resolve()
+    course_dir = ensure_course_workspace(vault_dir, course_name)
+    config_path = course_dir / "course-config.json"
+    output = args.replay_output_dir or load_course_config(config_path).get("replay_output_dir")
+    if output and Path(output).resolve().is_relative_to(vault_dir):
+        raise SystemExit("请将回放工作目录设在课程库外。")
+    config = build_course_config(course_name, config_path, args)
+    lessons = normalize_lesson_frontmatter(course_name, course_dir, write=False)
+    lessons = reviewed_lessons(output, lessons)
+    sync = {"status": "skipped", "reason": "disabled"}
     if not args.skip_buaa_sync:
-        if not lesson_summaries:
-            lesson_summaries = normalize_lesson_frontmatter(course_name, course_dir)
-        buaa_sync = sync_buaa_replays(config, course_dir, lesson_summaries)
-
-    replay_drafts = {"status": "skipped", "reason": "not_requested"}
-    upgraded_replay_rebuilds = {"status": "skipped", "reason": "not_requested"}
-    draft_sub_ids = parse_csv(args.draft_replay_sub_ids)
-    draft_dates = parse_csv(args.draft_replay_dates)
+        sync = sync_buaa_replays(config, course_dir, lessons)
+    upgraded = drafts = {"status": "skipped", "reason": "not_requested"}
+    ids = parse_csv(args.draft_replay_sub_ids)
+    dates = parse_csv(args.draft_replay_dates)
     if args.rebuild_upgraded_replays and not args.skip_buaa_sync:
-        review_candidates = buaa_sync.get("review_candidates", []) if isinstance(buaa_sync, dict) else []
-        if not isinstance(review_candidates, list):
-            review_candidates = []
-        rebuild_sub_ids = auto_rebuildable_review_sub_ids(course_dir, review_candidates)
-        if rebuild_sub_ids:
-            upgraded_replay_rebuilds = draft_replay_lessons(
-                config,
-                course_name,
-                course_dir,
-                rebuild_sub_ids,
-                [],
-                args.replay_note_mode,
-            )
-            lesson_summaries = normalize_lesson_frontmatter(course_name, course_dir)
-            if not args.skip_buaa_sync:
-                buaa_sync = sync_buaa_replays(config, course_dir, lesson_summaries)
-            if not args.skip_trackers:
-                concept_summaries, lesson_summaries = ensure_course_summaries(
-                    course_name,
-                    course_dir,
-                    concept_dir,
-                    hubs,
-                    concept_summaries,
-                    lesson_summaries,
-                )
-                tracker_names = update_course_trackers(
-                    course_name,
-                    course_dir,
-                    concept_dir,
-                    hubs,
-                    lesson_summaries,
-                    concept_summaries,
-                )
-        else:
-            upgraded_replay_rebuilds = {"status": "skipped", "reason": "no_auto_rebuildable_upgraded_replays"}
-    if draft_sub_ids or draft_dates:
-        replay_drafts = draft_replay_lessons(
-            config,
-            course_name,
-            course_dir,
-            draft_sub_ids,
-            draft_dates,
-            args.replay_note_mode,
-        )
-        lesson_summaries = normalize_lesson_frontmatter(course_name, course_dir)
-        if not args.skip_buaa_sync:
-            buaa_sync = sync_buaa_replays(config, course_dir, lesson_summaries)
-        if not args.skip_trackers:
-            concept_summaries, lesson_summaries = ensure_course_summaries(
-                course_name,
-                course_dir,
-                concept_dir,
-                hubs,
-                concept_summaries,
-                lesson_summaries,
-            )
-            tracker_names = update_course_trackers(
-                course_name,
-                course_dir,
-                concept_dir,
-                hubs,
-                lesson_summaries,
-                concept_summaries,
-            )
-
-    tracker_names = unique_keep_order(tracker_names)
-    if not args.skip_trackers:
-        concept_summaries, lesson_summaries = ensure_course_summaries(
-            course_name,
-            course_dir,
-            concept_dir,
-            hubs,
-            concept_summaries,
-            lesson_summaries,
-        )
-        update_course_affairs(vault_dir, course_name, course_dir, lesson_summaries)
-    update_course_overview(course_name, course_dir, hubs, tracker_names, "回放同步", "待整理回放")
-
-    noise = {"noise_count": 0, "findings": []}
-    if not args.skip_noise_scan:
-        noise = scan_noise(vault_dir)
-
-    print(
-        json.dumps(
-            {
-                "status": "ok",
-                "course": course_name,
-                "hub_count": len(hubs),
-                "concept_count": len([item for item in concept_summaries if item["type"] == "concept"]),
-                "lesson_count": len(lesson_summaries),
-                "buaa_sync": buaa_sync,
-                "upgraded_replay_rebuilds": upgraded_replay_rebuilds,
-                "replay_drafts": replay_drafts,
-                "noise_count": noise["noise_count"],
-                "config_path": str(config_path),
-            },
-            ensure_ascii=False,
-            indent=2,
-        )
-    )
+        candidates = auto_rebuildable_review_sub_ids(course_dir, sync.get("review_candidates", []))
+        targets = [key for key in candidates if key not in ids]
+        if targets:
+            upgraded = draft_replay_lessons(config, course_name, course_dir, targets, [], args.replay_note_mode)
+    if ids or dates:
+        drafts = draft_replay_lessons(config, course_name, course_dir, ids, dates, args.replay_note_mode)
+    refresh_reading_index(course_dir, lessons)
+    print(json.dumps({
+        "status": "ok", "course": course_name, "lesson_count": len(lessons),
+        "buaa_sync": sync, "upgraded_replay_rebuilds": upgraded,
+        "replay_drafts": drafts, "config_path": str(config_path),
+    }, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

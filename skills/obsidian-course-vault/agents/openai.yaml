@@ -1,7 +1,7 @@
 interface:
   display_name: "Obsidian Course Vault"
   short_description: "按教学特点重建推导与课堂操作，分层复核并维护 Obsidian 课程库"
-  default_prompt: "使用 $obsidian-course-vault 按本节教学特点结合讲解、课件和实际演示，以清晰步骤撰写可独立学习的笔记，记录来源与图像的实际复核范围，通过当前版本审核后更新课程进度与事务。"
+  default_prompt: "使用 $obsidian-course-vault 按课堂顺序和分级标题写清问题、依据、推导和结论，固定配图就地讲解，复核后发布课次并更新课程总览。"
 
 policy:
   allow_implicit_invocation: true

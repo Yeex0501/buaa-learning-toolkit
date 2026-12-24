@@ -1,0 +1,14 @@
+/* Obsidian 文件列表：课程正文与学习资料 */
+.workspace-leaf-content[data-type="file-explorer"] .nav-folder:has(> .nav-folder-title:is(
+  [data-path="02-Concepts" i], [data-path="03-Admin" i],
+  [data-path^="01-Courses/"][data-path$="/概念"],
+  [data-path^="01-Courses/"][data-path$="/资料/板书"],
+  [data-path^="01-Courses/"][data-path$="/资料/课堂板书"]
+)),
+.workspace-leaf-content[data-type="file-explorer"] .nav-file:has(> .nav-file-title[data-path^="01-Courses/"]:is(
+  [data-path$="/待回看问题.md"], [data-path$="/回放同步.md"], [data-path$="/待整理回放.md"],
+  [data-path$="/事务.md"], [data-path$="/章节完成度.md"], [data-path$="/已整理课次.md"],
+  [data-path$="/课堂板书索引.md"]
+)) {
+  display: none !important;
+}

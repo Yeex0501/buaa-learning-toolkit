@@ -29,6 +29,48 @@ GENERIC_BOILERPLATE_PATTERNS = [
 ]
 
 
+def validate_reading_structure(text: str) -> list[str]:
+    """Flag observable layout issues. The reviewer still checks teaching logic."""
+    body = re.sub(r"\A\ufeff?---\r?\n.*?\r?\n---(?:\r?\n|$)", "", text, count=1, flags=re.S)
+    body = re.sub(r"(?ms)^ *(\x60{3,}|~{3,})[^\n]*\n.*?^ *\1 *$", "", body)
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+    issues = []
+    if not body.strip():
+        return ["missing lesson body"]
+    admin = r"(?:待回看问题|回[放访]同步|待整理回放|章节完成度|已整理课次|(?:课程|课堂)?事务)"
+    if re.search(r"(?im)^#{1,6}\s*(?:[\d.、]+\s*)?" + admin + r"\s*$|\[\[(?:02-Concepts/|03-Admin/|(?:[^\]\n|]*/)?" + admin + r"(?:\.md)?[|#\]])", body):
+        issues.append("keep management pages outside lesson prose; place requirements inline")
+    if re.search(r"!\[\[[^\]\n]+\.pdf(?:[#|\]]|$)|!\[[^\]\n]*\]\([^)\n]*\.pdf(?:[#?)]|$)", body, re.I):
+        issues.append("embed a fixed slide image and link the PDF as a source")
+    sections = re.findall(r"(?m)^(#{2,3})[ \t]+(.+)$", body)
+    prose = re.sub(r"(?m)^#.*$|!\[\[.*?\]\]|\$\$[\s\S]*?\$\$", "", body)
+    if len(sections) >= 3 or len(re.sub(r"\s+", "", prose)) >= 600:
+        major = minor = subheads = 0
+        for level, title in sections:
+            if level == "##":
+                major += 1
+                minor = 0
+            else:
+                minor += 1
+                subheads += 1
+            expected = str(major) if not minor else f"{major}.{minor}"
+            if not major or not re.match(re.escape(expected) + r"(?:[.、．]?\s+|[、．])\S", title):
+                issues.append(f"expected {level} {expected} followed by a topic: {title[:50]}")
+                break
+        if not major or not subheads:
+            issues.append("organize the lesson using ## 1. topic and ### 1.1 subtopic")
+    if re.search(r"(?im)^#{2,4}\s+(?:[\d.、]+\s*)?(?:PPT\s*(?:第\s*)?\d+\s*页?|第\s*\d+\s*页|内容纪要|本节主线)\s*$", body):
+        issues.append("use a topic or question as the heading")
+    embed = r"!\[\[[^\]\n]+\.(?:png|jpe?g|webp|gif|svg)(?:\|[^\]\n]*)?\]\]|!\[[^\]\n]*\]\([^\n)]+\)"
+    for block in re.split(embed, body, flags=re.I)[1:]:
+        explanation = re.split(r"(?m)^#{1,6}\s", block, maxsplit=1)[0]
+        explanation = re.sub(r"(?m)^\s*(?:来源|课件页码|时间参考|图源)[：:].*$", "", explanation)
+        if not re.search(r"[\u4e00-\u9fffA-Za-z]{2}|\$[^$]+\$", explanation):
+            issues.append("explain each figure before the next figure or heading")
+            break
+    return issues
+
+
 def validate_markdown_text(text: str) -> list[str]:
     issues: list[str] = []
     for pattern in BANNED_LITERAL_PATTERNS:
@@ -51,6 +93,7 @@ def validate_markdown_text(text: str) -> list[str]:
     if generic_sentence_count >= 2:
         issues.append("contains repeated generic advice instead of course-specific reconstruction")
 
+    issues.extend(validate_reading_structure(text))
     return issues
 
 

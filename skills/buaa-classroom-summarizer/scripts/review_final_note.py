@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,6 +33,40 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def find_vault_root(path: Path) -> Path | None:
+    for candidate in [path, *path.parents]:
+        if (candidate / ".obsidian").exists() or (candidate / "01-Courses").is_dir():
+            return candidate
+    return None
+
+
+def path_is_relative_to(path: Path, parent: Path) -> bool:
+    try:
+        path.resolve().relative_to(parent.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def safe_path_part(value: str) -> str:
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", value).strip(" ._")
+    return cleaned or "unnamed"
+
+
+def default_output_dir(note_path: Path) -> Path:
+    vault_root = find_vault_root(note_path)
+    if not vault_root:
+        return note_path.parent / "final_note_review"
+    try:
+        relative_parent = note_path.parent.relative_to(vault_root)
+    except ValueError:
+        relative_parent = Path()
+    vault_key = safe_path_part(vault_root.name)
+    note_key = safe_path_part(note_path.stem)
+    parent_key = hashlib.sha256(str(note_path.parent.resolve()).encode("utf-8")).hexdigest()[:12]
+    return Path.home() / ".codex" / "course-vault-work" / "final_note_review" / vault_key / relative_parent / f"{note_key}-{parent_key}"
 
 
 def infer_transcript_path(explicit: str, semantic_packet: dict[str, Any]) -> str:
@@ -92,10 +127,11 @@ def build_review_prompt() -> str:
             "- 图像内容：匹配原页或PPT流与本题内容；板书及器材看教师画面；记录图片内容哈希，不能用有效链接数代替视觉复核。",
             "- 语义质量：是否真正重建课程内容，而不是泛化总结或转写切片。",
             "- 课程领域表达：是否按课程类型写出足够具体的对象、论点、公式、案例、系统、政策、实验或任务。",
-            "- 课堂事务：如果 transcript 提到作业、考试、截止、提交、占比、阅读要求，笔记是否保留高置信度信息并把不确定项放入 `待核对`。",
+            "- 课堂事务：如果 transcript 提到作业、考试、截止、提交、占比、阅读要求，笔记是否保留高置信度信息并把不确定项就地注明。",
             "- 教师强调：如果老师反复强调重点、易错点、考试点、定理、公式、定义或例子，笔记是否捕捉。",
             "- 事实支持：每项结论是否有课堂语音、匹配课件或明确标注的补充来源；来源归属是否准确。",
-            "- 图谱安全：是否适合进入 Obsidian 正式层和概念图谱，是否会污染概念页。",
+            "- 课堂推进：按时间逐段核对问题、条件、推理与结论；从小标题能否看出每一步的目的？自编例题、自测解析或无依据的跨段重排均须退修。",
+            "- 图文对应：每张固定图紧跟对应讲解，概念和板书就地解释；核对课程总览、课次、资料三类阅读内容与库外记录的边界。",
             "- 模块验收：数理课检查完整题面、符号单位、原图和逐步解法；算法查输入输出及每轮更新；机制查因果；实验查步骤参数路径、预期结果和安全；案例查设计及边界。",
             "- 双源分别覆盖，重点、不考、了解保持教师原范围；使用书面短句与完整前因后果，课件图优先原页或PPT流。",
             "",
@@ -121,7 +157,7 @@ def build_review_prompt() -> str:
             '  "teacher_emphasis_check": "",',
             '  "unsupported_claims": [],',
             '  "missing_supported_content": [],',
-            '  "graph_safety_check": "",',
+            '  "reading_layout_check": "",',
             '  "required_revisions": [],',
             '  "reason": ""',
             "}",
@@ -150,7 +186,10 @@ def main() -> int:
     semantic_packet = read_json(semantic_path) if args.semantic_input else {}
     transcript_raw = infer_transcript_path(args.transcript, semantic_packet)
     transcript_path = Path(transcript_raw).resolve() if transcript_raw else Path()
-    output_dir = Path(args.output_dir).resolve() if args.output_dir else note_path.parent / "final_note_review"
+    vault_root = find_vault_root(note_path)
+    output_dir = Path(args.output_dir).resolve() if args.output_dir else default_output_dir(note_path).resolve()
+    if vault_root and path_is_relative_to(output_dir, vault_root):
+        raise SystemExit(f"review output must be outside the Obsidian vault: {output_dir}")
     output_dir.mkdir(parents=True, exist_ok=True)
 
     note_text = note_path.read_text(encoding="utf-8", errors="replace")

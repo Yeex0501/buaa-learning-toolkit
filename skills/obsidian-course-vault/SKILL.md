@@ -1,11 +1,20 @@
 ---
 name: obsidian-course-vault
-description: Build and maintain a semester-long Obsidian course vault with course overviews, lesson notes, concept pages, graph hubs, replay-sync trackers, and replay-to-note workflows. Use when Codex needs to manage course knowledge in Obsidian, especially when BUAA replay artifacts should become structured lesson notes rather than raw transcripts.
+description: Prepare and maintain Obsidian course overviews, chronological lesson notes and source materials. Use for organizing a course vault, transforming BUAA replay evidence into lessons, or reviewing and publishing student-facing notes.
 ---
 
 # Obsidian Course Vault
 
-Use scripts for course structure, replay diagnosis, caching and tracker maintenance. The agent reads the sources, confirms alignment, writes learning prose and reviews content.
+Use scripts for course structure, replay diagnosis, caching and lesson navigation. The agent reads the sources, confirms alignment, writes learning prose and reviews content.
+
+## 阅读版交付约定
+
+- 新库的阅读入口为 `01-Courses/<课程>/00-课程总览.md`、`课次/`、`资料/`。课程总览按日期直达课堂正文。课程配置供脚本使用。管理状态、回看线索、转写、审核和进度清单保存在指定的库外工作目录。仅按用户明确指定的既有库约定维护其他页面。
+- 正文按课堂实际时间顺序推进。先通读全课，再将连续讲同一问题的材料归在一起。完整讲授课用 `## 1. 具体主题`、`### 1.1 子问题`、`### 1.2 方法与依据`、`## 2. 下一主题`；标题点出对象和关系。并列条件分点，连续推导逐步写依据。
+- 以教师实际讲解为准。概念在首次使用处解释；每张固定课件图或板书图下紧接对应讲解。保留课堂原题、实际解法、强调的边界及作业考试要求。学生应能沿着原课理解每一步。教师未解答的问题保留为原题。扩展例题、答案和自测须另获用户要求。
+- 发布前核对新增文件清单与标题树，检查教师提出的问题能否在讲解处找到相应理由与结论。复用旧材料包时以本约定为准，重新生成写作与审核提示。
+- **复习与查找**：首次出现的定义和条件写在本节。按教师实际举例写出选择依据、适用情形和易混区别；例题从原图、题干到每一步所用关系、单位、方向和检验。开卷课用可搜索的小标题、关键词和就近的同类比较；闭卷课给出能独立复述的完整表述，标明教师明确的重点和考试边界。考核方式按本课证据确认。
+- 从仓库根目录执行：交付前运行 `python skills/obsidian-course-vault/scripts/check_reading_layout.py --vault-dir "<库根目录>" --course-dir "<课程绝对路径>"`，核对目录、总览链接、课次收录及正文结构。已有课程先运行一次以区分个人资料与本次生成项。新建课程的新增问题须先修正；保留旧文件和手动编辑。此检查仅覆盖结构，正文另做来源复核。
 
 Before authoring or reviewing a lesson, read these references completely:
 
@@ -36,7 +45,7 @@ python scripts\maintain_obsidian_course.py --vault-dir "<vault-dir>" --course-na
 python scripts\maintain_obsidian_course.py --vault-dir "<vault-dir>" --course-name "<course-name>" --draft-replay-sub-ids "<sub-id>" --replay-note-mode final-explained
 ```
 
-Use `--skip-buaa-sync` to work from existing extraction results. `final-lite` and `final-explained` prepare semantic packets for concise or detailed notes; legacy `final` uses the same packet preparation path. `draft` is for placeholders. Semantic modes produce `semantic_rebuild_input.json` and `semantic_rebuild_prompt.md`, not finished learning prose.
+Use `--skip-buaa-sync` to work from existing extraction results. `final-lite` and `final-explained` prepare semantic packets for concise or detailed notes; legacy `final` uses the same packet preparation path. `draft` also prepares a detailed external packet. Semantic modes produce `semantic_rebuild_input.json` and `semantic_rebuild_prompt.md`, not finished learning prose.
 
 Consume the script's single `replay_diagnosis` consistently:
 
@@ -58,10 +67,10 @@ Check alignment against the confirmed course, current sources and recent course 
 
 ```powershell
 python scripts\validate_final_note.py "<lesson-note.md>"
-python scripts\review_final_note.py --note "<lesson-note.md>" --semantic-input "<semantic_rebuild_input.json>" --output-dir "<external-review-dir>"
+python scripts\review_final_note.py --note "<lesson-note.md>" --semantic-input "<semantic_rebuild_input.json>" --output-dir "<replay-output-dir>/lessons/<sub-id>/final_note_review"
 ```
 
-The reviewer uses the generated prompt and records actual sources, images and review scope in `final_note_review_result.json`. Use an independent reviewer only when delegation is permitted; otherwise perform a separate pass without editing the note during review.
+Use the same external replay directory and one `lessons/<sub-id>/final_note_review/` per lesson for both review files. The reviewer uses the generated prompt and records actual sources, images and review scope in `final_note_review_result.json`. Use an independent reviewer only when delegation is permitted; otherwise perform a separate pass without editing the note during review.
 
 Passing requires `decision=pass`, `finalization_allowed=true`, and `reviewed_note_sha256` equal to both the current note hash and the review input's `note.sha256`. A changed note needs new validation and review. An unchanged note may reuse its matching certificate. Source-review reuse for editorial revisions follows the baseline evidence rules in the authoring reference; changed image content requires its own visual check.
 
@@ -82,25 +91,15 @@ replay_diagnosis: <script-diagnosis>
 has_semantic_rebuild_packet: true
 semantic_rebuild_completed: true
 semantic_rebuild_status: completed
-concepts: []
 ```
 
-Use semantic completion values only for semantically rebuilt notes; publication still requires the current-byte gates. Include supported concept links in the body as well as metadata. Use `$...$` and `$$...$$` for mathematics, concise source-labelled time anchors, and `HH:MM:SS` after one hour. Chronological ranges must be ordered within the same source; cross-source comparisons use separate labels.
-
-## Maintain course affairs
-
-Write supported logistics under `## 课程事务`, with `### 作业`, `### 考试`, `### 课程安排` and `### 通知` as applicable. Existing `## 课堂事务` headings are also recognized. Preserve uncertain deadlines, assessment scope, grading weights and submission details under `待核对` until resolved.
-
-Maintenance generates `.course-internal/affairs-candidates.md` for agent review. Condense the candidates into course-level `事务.md` and applicable `03-Admin/作业总表.md` or `03-Admin/考试与通知.md`. Include actionable requirements and concrete schedule changes; merge repeated notices and keep ordinary teaching content in lesson notes. Candidate extraction itself is not approval to publish affairs.
-
-Preserve agent-reviewed affairs summaries. Refresh a course-level auto-generated placeholder only while it is unreviewed. Exclude waiting, partial, rejected and unfinished lessons from affairs rollups. Candidate files remain internal and are not linked from learning pages.
+Use semantic completion values only for semantically rebuilt notes; publication still requires the current-byte gates. Link the course overview and relevant source material in context. Use `$...$` and `$$...$$` for mathematics, concise source-labelled time anchors, and `HH:MM:SS` after one hour. Chronological ranges must be ordered within the same source; cross-source comparisons use separate labels.
 
 ## Continue a batch or revise notes
 
 - For an explicitly requested batch, reconcile existing materials, notes and matching certificates; skip future lessons and unchanged completed lessons.
 - Prepare missing packets, process each eligible lesson through writing and review, and keep unresolved lessons pending while continuing the rest.
-- Refresh course overviews and trackers after the batch or a necessary checkpoint. Grow concept pages only from stable, reviewed source content.
-- When stronger materials arrive, list the lesson as a revision candidate in `回放同步.md`. Preserve the existing final note and user edits while reviewing the new evidence.
+- Refresh the course overview after publication. Store new material alerts under the external replay directory in `reports/`. Preserve the current note and user edits while checking the new sources.
 
 ```powershell
 python scripts\maintain_obsidian_course.py --vault-dir "<vault-dir>" --course-name "<course-name>" --skip-buaa-sync
@@ -109,7 +108,7 @@ python scripts\maintain_obsidian_course.py --vault-dir "<vault-dir>" --course-na
 
 ## Publish learning outputs
 
-Course overviews, lesson and concept pages, `事务.md`, `章节完成度.md`, `已整理课次.md`, `待回看问题.md`, `回放同步.md`, `待整理回放.md` and reviewed Admin summaries are learning outputs. Keep them source-grounded and distinguish waiting items from completed notes.
+For an existing vault, preserve edits and custom navigation. Offer the optional [reading sidebar](assets/课程阅读.css) for legacy layouts only after explaining its scope; the user can enable it in Appearance.
 
 Review packets and processing records belong outside the vault. Legacy `.course-internal`, `semantic_rebuild` and `final_note_review` paths are internal; public notes should link to learning content and readable source material. Follow current write permissions, preserve user edits, and verify the published version before updating completion state.
 

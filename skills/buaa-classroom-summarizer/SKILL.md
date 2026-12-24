@@ -30,6 +30,15 @@ Before preparing or reviewing notes, read [teaching-profiles.md](../obsidian-cou
 
 Select audio by intelligibility after comparing available tracks; select slide images from matching original pages or the PPT stream. Teacher video is required for boards, handwriting and equipment. Missing original courseware is recorded without stopping supported audio work. Never claim to have read unavailable materials. Store the effective profile in the semantic packet and use it in final-note review.
 
+## 阅读版交付约定
+
+- 新库的阅读入口为 `01-Courses/<课程>/00-课程总览.md`、`课次/`、`资料/`。课程总览按日期直达课堂正文。课程配置供脚本使用。管理状态、回看线索、转写、审核和进度清单保存在指定的库外工作目录。仅按用户明确指定的既有库约定维护其他页面。
+- 正文按课堂实际时间顺序推进。先通读全课，再将连续讲同一问题的材料归在一起。完整讲授课用 `## 1. 具体主题`、`### 1.1 子问题`、`### 1.2 方法与依据`、`## 2. 下一主题`；标题点出对象和关系。并列条件分点，连续推导逐步写依据。
+- 以教师实际讲解为准。概念在首次使用处解释；每张固定课件图或板书图下紧接对应讲解。保留课堂原题、实际解法、强调的边界及作业考试要求。学生应能沿着原课理解每一步。教师未解答的问题保留为原题。扩展例题、答案和自测须另获用户要求。
+- 发布前核对新增文件清单与标题树，检查教师提出的问题能否在讲解处找到相应理由与结论。复用旧材料包时以本约定为准，重新生成写作与审核提示。
+- **复习与查找**：首次出现的定义和条件写在本节。按教师实际举例写出选择依据、适用情形和易混区别；例题从原图、题干到每一步所用关系、单位、方向和检验。开卷课用可搜索的小标题、关键词和就近的同类比较；闭卷课给出能独立复述的完整表述，标明教师明确的重点和考试边界。考核方式按本课证据确认。
+- 从仓库根目录执行：交付前运行 `python skills/obsidian-course-vault/scripts/check_reading_layout.py --vault-dir "<库根目录>" --course-dir "<课程绝对路径>"`，核对目录、总览链接、课次收录及正文结构。已有课程先运行一次以区分个人资料与本次生成项。新建课程的新增问题须先修正；保留旧文件和手动编辑。此检查仅覆盖结构，正文另做来源复核。
+
 Before writing or revising student-facing notes, read [lesson-authoring-and-review.md](../obsidian-course-vault/references/lesson-authoring-and-review.md) completely. Use numbered reasoning where it improves comprehension, reconstruct actual classroom operations from screen/audio evidence, and record the real source, editorial and visual review scope. Generated prompts carry these requirements into both writing and review.
 
 ## Reliable SPOC batch checks
