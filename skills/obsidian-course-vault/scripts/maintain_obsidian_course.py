@@ -19,6 +19,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 from validate_final_note import validate_markdown_text
 from resolve_teaching_profile import load_profile
+from verify_review import review_issues
 
 SKILLS_ROOT = SCRIPT_DIR.parent.parent
 BUAA_REPLAY_SCRIPT = SKILLS_ROOT / "buaa-classroom-summarizer" / "scripts" / "collect_buaa_course_replays.py"
@@ -1526,6 +1527,8 @@ def build_semantic_rebuild_prompt(mode: str) -> str:
             "- 按课堂时间顺序还原推进：从教师提出的问题出发，写清已有结论、遇到的限制、下一步依据及实际结论。每次换问题才另起大节。",
             "- 完整讲授课使用 ## 1. 主题 与 ### 1.1 子问题、### 1.2 方法 等分级标题。标题写具体对象与关系。连续课件页可共用小节，短通知按实写。",
             "- 同层并列内容用分点或对照表。例题保留原题、原图与条件；逐步写明所用关系、代入、单位和检验。算法说明教师给出的选择特征、适用场景和区别。",
+            "- 逐页图文：主题大标题下按实际讲授顺序放PPT，每页图片下紧接对应讲解、题干和推导，再进入下一页；跨页推导保持衔接。无课件时整理有来源的讲解，不伪造图片。",
+            "- 定义与方法：按教师实际讲解、匹配课件和板书使用定义、公式符号、上下标、参考方向和解题顺序。可以细化代入、移项、消元、计算和单位换算；不得自行增加定义、辅助参数、假设或替换解法，即使数学上成立或标为补充也不例外。归属不明先回查，关键缺项待核对。",
             "- 用固定图片就近呈现原页与板书，每张图下先写本图的讲解再进入下一图。概念就地解释；作业与考试要求放在实际提到处。",
             "- 发布范围为课程总览、课次、资料。仅整理来源支持的内容，保留课堂提问和实际解法；教师留问按原范围记录，禁止自编算例、自测和补答。",
             concept_rule,
@@ -1804,6 +1807,8 @@ def build_replay_final_note(
             "complete_transcript_and_relevant_courseware_required": True,
             "keep_uncertainty_explicit": True,
             "inline_concepts": True,
+            "slide_pairing_required": True,
+            "taught_notation_and_method_required": True,
             "chronological_numbered_sections": True,
             "allow_short_concept_explanations": mode == "final-explained",
         },
@@ -2110,17 +2115,8 @@ def reviewed_lessons(output: str, lessons: list[dict[str, Any]]) -> list[dict[st
         if not output or not re.fullmatch(r"[A-Za-z0-9_-]+", sub_id) or meta.get("semantic_rebuild_completed") is not True:
             continue
         review = Path(output) / "lessons" / sub_id / "final_note_review"
-        try:
-            record = read_json(review / "final_note_review_result.json")
-            packet = read_json(review / "final_note_review_input.json")
-            digest = hashlib.sha256(note.read_bytes()).hexdigest()
-            if (packet["hard_gate"]["passed"] is True and record["decision"] == "pass"
-                    and record["finalization_allowed"] is True
-                    and digest == packet["note"]["sha256"] == record["reviewed_note_sha256"]
-                    and not validate_markdown_text(read_text(note))):
-                accepted.append({**item, "sub_id": sub_id})
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
+        if not review_issues(note, review, allow_legacy=True):
+            accepted.append({**item, "sub_id": sub_id})
     return accepted
 
 

@@ -99,3 +99,69 @@ def test_authoring_contract(directory):
                    "![[图.png]]\n![[图2.png]]\n比较。", "![[原件.pdf#page=3]]", "## 课程事务",
                    "[[02-Concepts/示例/概念]]", "[[01-Courses/示例/待回看问题|查看]]"]:
         assert validate(broken), broken
+
+
+def test_evidence_required_for_new_publications(tmp_path):
+    note = tmp_path / "例题.md"
+    note.write_text("---\nreplay_sub_id: '81'\nsemantic_rebuild_completed: true\n---\n"
+                    "## 1. 回路电流\n### 1.1 选取正方向\n![[第8页.png]]\n以图中箭头为正方向。", encoding="utf-8")
+    review = tmp_path / "lessons/81/final_note_review"
+    review.mkdir(parents=True)
+    cli("review_final_note", "--note", note, "--output-dir", review, "--json")
+    args = ("--note", note, "--review-dir", review)
+    result = review / "final_note_review_result.json"
+    digest = hashlib.sha256(note.read_bytes()).hexdigest()
+    record = {
+        "decision": "pass", "finalization_allowed": True, "reviewed_note_sha256": digest,
+        "review_scope": "回路电流整节", "source_checks": ["回放 04:10"], "image_checks": ["第8页"],
+        "slide_pairing_check": {"status": "pass", "source": "第8页", "evidence": "图下解释箭头"},
+        "notation_method_check": {"status": "pass", "source": "04:10", "evidence": "沿用图示正方向"},
+    }
+
+    def check(accept, **changes):
+        result.write_text(json.dumps({**record, **changes}), encoding="utf-8")
+        assert bool(course.reviewed_lessons(str(tmp_path), [{"path": str(note)}])) is accept
+        if accept:
+            assert cli("verify_review", *args)["verified"]
+        else:
+            with pytest.raises(subprocess.CalledProcessError):
+                cli("verify_review", *args)
+
+    check(True)
+    check(False, slide_pairing_check=None)
+    check(False, slide_pairing_check={**record["slide_pairing_check"], "evidence": " "})
+    check(False, image_checks=[])
+    check(False, image_checks=[], slide_pairing_check={
+        "status": "not_applicable", "source": "04:10", "evidence": "图片仅为板书"})
+    check(False, source_checks=[])
+    check(False, required_revisions=["图文错位"])
+    check(False, notation_method_check={"status": "needs_revision", "source": "04:10",
+                                        "evidence": "答案相同，但用节点法代替课堂回路法"})
+    check(False, notation_method_check={"status": "not_applicable", "source": "04:10"})
+    check(False, reviewed_note_sha256="stale")
+    note.write_bytes(note.read_bytes() + b"\n")
+    check(False)
+
+
+def test_oral_lesson_requires_explained_scope(tmp_path):
+    from verify_review import review_issues
+    note = tmp_path / "通知.md"
+    note.write_text("课堂通知：周四下午考试。", encoding="utf-8")
+    digest = hashlib.sha256(note.read_bytes()).hexdigest()
+    packet = {"hard_gate": {"passed": True}, "note": {"sha256": digest}}
+    result = {"decision": "pass", "finalization_allowed": True, "reviewed_note_sha256": digest}
+    path = tmp_path / "final_note_review_input.json"
+    response = tmp_path / "final_note_review_result.json"
+    path.write_text(json.dumps(packet))
+    response.write_text(json.dumps(result))
+    assert review_issues(note, tmp_path)
+    assert not review_issues(note, tmp_path, allow_legacy=True)
+    packet["review_contract"] = "lesson-fidelity-v2"
+    path.write_text(json.dumps(packet))
+    assert review_issues(note, tmp_path, allow_legacy=True)
+    result.update(review_scope="完整通知", source_checks=["录音 00:10—00:30"])
+    for field, reason in [("slide_pairing_check", "只有口头通知，未使用课件"),
+                          ("notation_method_check", "只通知时间，未涉及概念或计算")]:
+        result[field] = {"status": "not_applicable", "source": "00:10—00:30", "evidence": reason}
+    response.write_text(json.dumps(result))
+    assert not review_issues(note, tmp_path)

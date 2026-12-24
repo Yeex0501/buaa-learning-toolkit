@@ -29,6 +29,9 @@ GENERIC_BOILERPLATE_PATTERNS = [
 ]
 
 
+FIGURE_EMBED = re.compile(r"!\[\[[^\]\n]+\.(?:png|jpe?g|webp|gif|svg)(?:\|[^\]\n]*)?\]\]|!\[[^\]\n]*\]\([^\n)]+\)", re.I)
+
+
 def validate_reading_structure(text: str) -> list[str]:
     """Flag observable layout issues. The reviewer still checks teaching logic."""
     body = re.sub(r"\A\ufeff?---\r?\n.*?\r?\n---(?:\r?\n|$)", "", text, count=1, flags=re.S)
@@ -61,8 +64,7 @@ def validate_reading_structure(text: str) -> list[str]:
             issues.append("organize the lesson using ## 1. topic and ### 1.1 subtopic")
     if re.search(r"(?im)^#{2,4}\s+(?:[\d.、]+\s*)?(?:PPT\s*(?:第\s*)?\d+\s*页?|第\s*\d+\s*页|内容纪要|本节主线)\s*$", body):
         issues.append("use a topic or question as the heading")
-    embed = r"!\[\[[^\]\n]+\.(?:png|jpe?g|webp|gif|svg)(?:\|[^\]\n]*)?\]\]|!\[[^\]\n]*\]\([^\n)]+\)"
-    for block in re.split(embed, body, flags=re.I)[1:]:
+    for block in FIGURE_EMBED.split(body)[1:]:
         explanation = re.split(r"(?m)^#{1,6}\s", block, maxsplit=1)[0]
         explanation = re.sub(r"(?m)^\s*(?:来源|课件页码|时间参考|图源)[：:].*$", "", explanation)
         if not re.search(r"[\u4e00-\u9fffA-Za-z]{2}|\$[^$]+\$", explanation):

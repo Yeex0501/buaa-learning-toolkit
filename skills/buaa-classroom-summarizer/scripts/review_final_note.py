@@ -130,6 +130,8 @@ def build_review_prompt() -> str:
             "- 课堂事务：如果 transcript 提到作业、考试、截止、提交、占比、阅读要求，笔记是否保留高置信度信息并把不确定项就地注明。",
             "- 教师强调：如果老师反复强调重点、易错点、考试点、定理、公式、定义或例子，笔记是否捕捉。",
             "- 事实支持：每项结论是否有课堂语音、匹配课件或明确标注的补充来源；来源归属是否准确。",
+            "- 逐页图文必检：每个正文PPT页是否位于主题大标题下，图后紧接该页讲解，题干与解法对应，顺序符合实际讲授；填写slide_pairing_check，无PPT时说明范围与原因。",
+            "- 课堂定义与方法必检：对照语音、匹配课件和板书检查定义、符号、上下标、方向和解题顺序。步骤细化只能展开老师已有方法；自行增加定义、辅助参数、假设或替换解法须needs_revision，不能以数学正确或标为补充通过；填写notation_method_check及来源。",
             "- 课堂推进：按时间逐段核对问题、条件、推理与结论；从小标题能否看出每一步的目的？自编例题、自测解析或无依据的跨段重排均须退修。",
             "- 图文对应：每张固定图紧跟对应讲解，概念和板书就地解释；核对课程总览、课次、资料三类阅读内容与库外记录的边界。",
             "- 模块验收：数理课检查完整题面、符号单位、原图和逐步解法；算法查输入输出及每轮更新；机制查因果；实验查步骤参数路径、预期结果和安全；案例查设计及边界。",
@@ -145,6 +147,8 @@ def build_review_prompt() -> str:
             '  "review_scope": "",',
             '  "source_checks": [],',
             '  "image_checks": [],',
+            '  "slide_pairing_check": {"status": "", "source": "", "evidence": ""},',
+            '  "notation_method_check": {"status": "", "source": "", "evidence": ""},',
             '  "baseline_review": null,',
             '  "changed_content_check": "",',
             '  "readability_check": "",',
@@ -163,6 +167,8 @@ def build_review_prompt() -> str:
             "}",
             "```",
             "",
+            "这两项的 status 分别选 pass、needs_revision 或 not_applicable；source 写具体材料与定位，evidence 写实际对应关系、差异或不适用原因。回讲及跨页推导须列清页序、符号和步骤依据。任一项需退修或缺依据，整篇退修。",
+            "请填写 review_scope 和非空的 source_checks；有任何正文配图（含板书）或逐页图文通过时，须在 image_checks 中列出实查范围。任何待修项都应列入 required_revisions。",
             "`finalization_allowed` 只能在 `decision=pass`、硬门槛通过、且 `reviewed_note_sha256` 等于输入包里的 `note.sha256` 时为 `true`。",
             "还须满足实际来源复核或上述完整的来源基线复用条件。只有文字筛查、自动校验或图像局部检查时，不得将结论扩展为整课来源通过。",
         ]
@@ -195,6 +201,7 @@ def main() -> int:
     note_text = note_path.read_text(encoding="utf-8", errors="replace")
     hard_gate_issues = validate_markdown_text(note_text)
     review_input = {
+        "review_contract": "lesson-fidelity-v2",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "note": {
             "path": str(note_path),
@@ -225,7 +232,7 @@ def main() -> int:
         "finalization_rule": (
             "Only the current note file may be finalized after transcript coverage passes, "
             "hard_gate.passed=true, reviewer decision=pass, finalization_allowed=true, "
-            "and reviewed_note_sha256 equals note.sha256. Any edit invalidates this review."
+            "both slide_pairing_check and notation_method_check supported by evidence, and reviewed_note_sha256 equals note.sha256. Any edit invalidates this review."
         ),
     }
 

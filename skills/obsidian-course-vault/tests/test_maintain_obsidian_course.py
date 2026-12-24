@@ -322,6 +322,8 @@ concepts:
 
     def test_packet_keeps_concepts_inline(self) -> None:
         prompt = MODULE.build_semantic_rebuild_prompt("final-explained")
+        self.assertIn("逐页图文", prompt)
+        self.assertIn("不得自行增加定义、辅助参数、假设或替换解法", prompt)
         self.assertIn("概念就地解释", prompt)
         self.assertIn("### 1.1", prompt)
         self.assertNotIn("已有概念页必须", prompt)
@@ -407,6 +409,9 @@ concepts:
             review_input = json.loads((review_dir / "final_note_review_input.json").read_text(encoding="utf-8"))
             prompt = (review_dir / "final_note_review_prompt.md").read_text(encoding="utf-8")
             self.assertEqual(review_input["note"]["sha256"], REVIEW_MODULE.sha256_file(note))
+            self.assertEqual(review_input["review_contract"], "lesson-fidelity-v2")
+            for field in ("slide_pairing_check", "notation_method_check", "逐页图文必检", "课堂定义与方法必检"):
+                self.assertIn(field, prompt)
             self.assertTrue(review_input["hard_gate"]["passed"])
             self.assertEqual(review_input["teaching_profile"]["status"], "needs_confirmation")
             self.assertIn("teaching_profile_check", prompt)

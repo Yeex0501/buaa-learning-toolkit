@@ -77,6 +77,8 @@ Finalization requires all of the following:
 
 - Source coverage and the note's substantive coverage are sufficient.
 - The format validator passes for the current Markdown.
+- Record page-by-page explanation order in `slide_pairing_check` and source-matched definitions, notation, directions and solution steps in `notation_method_check`. For each, provide `status`, `source`, and `evidence`. Use `not_applicable` only with a concrete source-based reason.
+- Verify the completed review from this skill directory: `python ../obsidian-course-vault/scripts/verify_review.py --note "<lesson-note.md>" --review-dir "<external-review-dir>"`.
 - The reviewer returns `decision=pass` and `finalization_allowed=true`.
 - `reviewed_note_sha256` matches the current note and the review input's `note.sha256`.
 
