@@ -12,7 +12,7 @@
 
 ## 快速开始
 
-选择一个能读取本地文件、运行命令的 AI 助手。复制下面对应的请求，替换尖括号中的内容。助手若无法直接访问 GitHub，可先[下载完整源码包](https://github.com/Yiiixiii/buaa-learning-toolkit/archive/refs/heads/main.zip)，解压后把根目录交给它。
+按任务选择下面的请求，替换尖括号中的内容，发给能读取本地文件、运行命令的 AI 助手。
 
 ### 整理课堂笔记
 
@@ -55,7 +55,7 @@ Obsidian 库：<绝对路径>
 
 ## 本地安装与验证
 
-以下以 Windows、Python 3.12 和 PowerShell 7 为例。用 Git 下载仓库，或解压源码包后直接进入仓库根目录。
+以下以 Windows、Python 3.12 和 PowerShell 7 为例。用 Git 克隆仓库并进入项目目录：
 
 ```powershell
 git clone https://github.com/Yiiixiii/buaa-learning-toolkit.git
