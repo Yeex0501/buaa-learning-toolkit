@@ -1,133 +1,89 @@
 # BUAA Learning Toolkit
 
-用于提取北航课堂回放和 SPOC 课件，并配合 AI 助手整理 Obsidian 课程笔记。还可以直接从本地课程材料制作纸质开卷考试资料。
+用 AI 助手把课堂回放、课件和作业整理成两种学习资料：**按授课顺序阅读的 Obsidian 笔记**，以及**按题干查找解法的开卷考试 PDF**。
 
-## 制作开卷考试资料
+| 我想做什么 | 需要提供什么 | 得到什么 |
+| --- | --- | --- |
+| 整理北航课堂笔记 | 课程或回放链接、课次范围、Obsidian 库目录 | 课程总览、逐节笔记、课件和固定配图 |
+| 制作开卷考试资料 | 本地课程材料、考试范围、输出目录 | 理论与实验分册、完整例解、三类索引 |
+| 先整理课堂，再准备考试 | 上述两组信息 | 按时间保留的课堂笔记和按章节重组的打印分册 |
 
-把仓库链接、课程材料和输出目录交给助手，说明：“请从 START.txt 走开卷资料流程，按章节制作理论和实验分册，完整展开例题，生成三类索引，逐页核对打印效果。”
+开卷资料也适用于其他学校的课程。已有本地材料时，可以直接制作 PDF。
 
-运行 `python -I -B start.py --exam`，按[开卷技能](skills/open-book-exam-kit/SKILL.md)和[制作指南](skills/open-book-exam-kit/references/printing.md)执行。支持根据题干、已知条件和所求反查具体例题与打印页，按需生成六页合印。可只安装该技能的 Python 依赖、XeLaTeX 和 Poppler；本地材料可独立使用。
+## 快速开始
 
-## 整理一门课
+选择一个能读取本地文件、运行命令的 AI 助手。复制下面对应的请求，替换尖括号中的内容。助手若无法直接访问 GitHub，可先[下载完整源码包](https://github.com/Yiiixiii/buaa-learning-toolkit/archive/refs/heads/main.zip)，解压后把根目录交给它。
 
-从课程总览点进课次，只读标题就能看见这堂课解决问题的顺序；展开任一小节，就能查到条件、原图、教师的解释、推导和结论。
+### 整理课堂笔记
 
-[完整核心流程](skills/obsidian-course-vault/references/course-workflow.md)是课堂回放和 Obsidian 两个技能共用的工作方法。受托整理并入库时，逐节执行到回读验收：
+```text
+请使用 https://github.com/Yiiixiii/buaa-learning-toolkit
+先读仓库根目录的 START.txt，按课堂笔记流程整理以下课程。
 
-1. **认准课次**。核对学期、班次、时间和回放身份，查看已有笔记、材料与复核进度，从尚缺的步骤接续。
-2. **还原课堂**。检查转写覆盖，匹配课件，查看板书与演示。把每段讲解对齐到时间、页码和实际问题。
-3. **理清主线**。通读全课，找出老师从哪个问题出发、原有办法在哪里受限、为什么引入下一步。用 `1 / 1.1 / 1.2` 表达这条主线。
-4. **写成可学的正文**。每张固定图下紧跟本页解释。定义、方法选择、原题和解法就地展开。开卷课能按条件查方法，闭卷课能独立复述、重做。
-5. **回到材料复核**。从讲解查遗漏，从笔记查依据，再用课堂提问检验读者能否找到答案。另行复核最终版本。
-6. **入库并回读**。保留个人编辑，核对实际文件、图和链接，按日期更新课程总览。交付已完成的课次链接，保存可接续的进度。
+课程与学期：<课程名、学期>
+课程页或回放链接：<URL>
+课次范围：<日期、周次或回放 ID>
+Obsidian 库：<绝对路径>
+已有材料：<可选，课件、录音或上次的工作目录>
 
-每门课的阅读入口是 `01-Courses/<课程>/00-课程总览.md`，正文在 `课次/`，原件与固定配图在 `资料/`。概念、板书、作业和考试范围在讲到的位置说明。转写、处理进度与审核记录存放在库外。
+按老师提出问题、分析条件、推导和得出结论的顺序写笔记。
+把原图、板书和例题放在对应讲解旁。复核后写入课程库，
+更新课程总览，回读检查并给出课次链接。
+```
 
-## 开始使用
+**从哪里看：** 打开课程文件夹中的 `00-课程总览.md`。正文在 `课次/`，课件和配图在 `资料/`。续做时提供原课程目录和库外工作目录，方便核对已有进度、复用转写并保留个人批注。
 
-把[启动说明](START.txt)、课程范围和目标库交给助手。使用[完整源码包](https://github.com/Yiiixiii/buaa-learning-toolkit/archive/refs/heads/main.zip)或下方 Git 命令取得三个技能。环境、命令和验收步骤见[使用指南](docs/WORKFLOW.md)。
+### 制作开卷考试资料
 
-## 1. 准备环境
+```text
+请使用 https://github.com/Yiiixiii/buaa-learning-toolkit
+先读仓库根目录的 START.txt，按开卷考试资料流程制作打印版。
 
-以下命令以 Windows 上的北航课堂采集与 Obsidian 笔记为例，需要：
+课程与范围：<课程名、章节、考试要求>
+材料目录：<课件、转写、笔记、板书和作业所在路径>
+输出目录：<绝对路径>
+打印要求：<例如 A4 黑白打印，另做课件六页合印>
 
-- Python 3.12、PowerShell 7 和 Git。
-- Chrome 或 Edge，以及有权访问目标课程的北航账号。
-- Obsidian 和目标课程库目录。
-- 能读取本地文件、运行脚本的 AI 助手。
+逐页核对课件，按章节编排，理论与实验分册。
+例题写清取数、公式、代入、运算和结论。依据课堂提示标星。
+生成章节目录、知识点总索引和题干线索索引，复算并逐页核对打印效果。
+```
 
-## 2. 下载与安装依赖
+**考场怎么查：** 先翻 `00.pdf`。知道章节就查目录，记得术语就查知识点，只记得题目描述就查题干线索。例如，[示例计划](skills/open-book-exam-kit/assets/plan.json)里的“三次测量、无偏估计”对应样本方差。按 `T01 / 1 (T01.002)` 翻到理论册 `T01.pdf` 第 1 页的 `T01.002` 小节。
+
+**补充新课：** 提供上一版计划、复核记录和新增材料。助手核对受影响的章节，更新正文后重新生成整套索引与打印页码。
+
+## 本地安装与验证
+
+以下以 Windows、Python 3.12 和 PowerShell 7 为例。用 Git 下载仓库，或解压源码包后直接进入仓库根目录。
 
 ```powershell
 git clone https://github.com/Yiiixiii/buaa-learning-toolkit.git
 cd buaa-learning-toolkit
+```
+
+在仓库根目录安装依赖：
+
+```powershell
 pwsh -File scripts/setup.ps1
 ```
 
-安装脚本在仓库中创建 `.venv`，安装运行和测试依赖。后续命令均从仓库根目录执行。
+安装脚本在仓库中创建 `.venv` 并安装 Python 依赖。根据任务选择一条命令，检查工具包版本并查看助手需要读取的文件：
 
-如果使用 Playwright 自带的 Chromium，再执行：
+| 任务 | 从仓库根目录运行 | 额外准备 |
+| --- | --- | --- |
+| 北航课堂笔记 | `python -I -B start.py` | Chrome 或 Edge、已获授权的北航账号、目标 Obsidian 库 |
+| 开卷考试资料 | `python -I -B start.py --exam` | XeLaTeX 和 Poppler，详见[打印环境与示例](skills/open-book-exam-kit/references/printing.md) |
 
-```powershell
-.\.venv\Scripts\python.exe -m playwright install chromium
-```
+返回 `package_ok` 表示工具包版本一致。接下来由助手读取指定流程、核对课程材料、撰写和复核成品。已有课程可在课堂命令后加 `--course-dir "包含 course-config.json 的课程目录"`。
 
-使用本机 Chrome 或 Edge 时，可在提取命令中通过 `--browser-channel` 选择，参数值见相应脚本的 `--help`。
+直接使用仓库时，让助手从 [START.txt](START.txt) 开始。若要把 Skill 注册到助手中，将 `skills/` 下的三个目录放入助手的技能目录，保持同级。注册方式由助手决定。
 
-## 3. 让助手读取技能
+## 操作指南
 
-在 AI 助手中打开本仓库，并让它读取：
+- **课堂采集**：[回放与 SPOC 技能](skills/buaa-classroom-summarizer/SKILL.md) · [提取回放、下载课件和登录排错](docs/WORKFLOW.md)
+- **课堂笔记**：[Obsidian 课程库技能](skills/obsidian-course-vault/SKILL.md) · [写作与复核流程](skills/obsidian-course-vault/references/course-workflow.md) · [可选阅读侧栏](skills/obsidian-course-vault/assets/课程阅读.css)
+- **开卷资料**：[开卷考试技能](skills/open-book-exam-kit/SKILL.md) · [十二项编写与验收规范](skills/open-book-exam-kit/references/authoring.md)
+- **项目维护**：[开发与测试](CONTRIBUTING.md) · [来源与许可](SOURCES.md)
 
-- [课堂资料提取技能](skills/buaa-classroom-summarizer/SKILL.md)
-- [Obsidian 课程库技能](skills/obsidian-course-vault/SKILL.md)
-- [开卷考试资料技能](skills/open-book-exam-kit/SKILL.md)
-
-也可以将这三个技能目录安装到助手配置的技能目录中，保持它们位于同一个父目录下。安装位置以所用助手的配置为准；本仓库的 `setup.ps1` 负责 Python 依赖，不负责注册技能。
-
-## 4. 提供课程信息并开始整理
-
-从课堂网站复制课程页或单节回放地址，提供要整理的课次、目标课程库，以及手头已有课件的路径。可直接使用以下请求：
-
-```text
-请按仓库根目录 START.txt 验证工具包、读取两个技能，并整理以下课程：
-
-课程页面或回放地址：<URL>
-课次：<日期或 sub_id>
-目标 Obsidian 库：<绝对路径>
-已有课件：<文件路径；没有则省略>
-
-提取课程材料，完成笔记整理与复核后写入目标课程库。
-```
-
-首次访问或会话过期时，在工具打开的浏览器窗口中完成登录。课堂回放与 SPOC 分别验证登录；无需向助手发送密码或验证码。
-
-已有课程库可直接使用。若需要新建库或配置课程，参照 [使用指南](docs/WORKFLOW.md) 的第 1 节。
-
-## 5. 手动提取材料
-
-只想先获取单节回放材料时，运行：
-
-```powershell
-.\.venv\Scripts\python.exe skills/buaa-classroom-summarizer/scripts/extract_buaa_classroom.py '<livingroom URL>' --output-dir './work/lesson' --export-markdown-note --markdown-note-mode final-explained
-```
-
-获取课程的回放列表：
-
-```powershell
-.\.venv\Scripts\python.exe skills/buaa-classroom-summarizer/scripts/collect_buaa_course_replays.py '<coursedetail URL>' --output-dir './work/course'
-```
-
-下载对应课程的课件：
-
-```powershell
-.\.venv\Scripts\python.exe skills/buaa-classroom-summarizer/scripts/extract_buaa_spoc_files.py '<livingroom URL>' --output-dir './work/spoc' --download-extensions '.ppt,.pptx,.pdf'
-```
-
-提取命令生成材料和整理包；后续由 AI 助手阅读来源、撰写笔记并执行复核。正式笔记写入指定 Obsidian 库，提取材料与审核记录保存在库外工作目录。各脚本可加 `--help` 查看完整参数。
-
-## 6. 查看结果与继续任务
-
-从课程总览打开课次，按小节查找讲解、推导和原图。继续处理时提供原工作目录，回放状态见其 `reports/`。
-
-已有库可按需启用[课程阅读侧栏](skills/obsidian-course-vault/assets/课程阅读.css)：把该文件复制到目标库的 `.obsidian/snippets/`，在「设置 → 外观 → CSS 代码片段」开启。它仅调整文件列表中历史管理页、概念目录及板书目录的可见性；关闭即可恢复。已有总览和正文保留原文，修订时先核对个人编辑。
-
-完整的配置、整理、校验与课程维护命令见 [使用指南](docs/WORKFLOW.md)。
-
-## 常见问题
-
-| 问题 | 处理方式 |
-| --- | --- |
-| 登录失效 | 在提取命令中使用 `--browser-runtime-auth --browser-channel auto`，按浏览器提示登录 |
-| 回放正常但课件无法访问 | 单独完成 SPOC 登录，再核对课程名称和文件列表 |
-| 安装后助手没有读取技能 | 提供实际 `SKILL.md` 路径，让助手读取；检查配套技能目录是否相邻 |
-| 提取完成但还没有正式笔记 | 将整理包交给助手继续撰写和复核；材料提取是笔记流程的一部分 |
-
-## 开发与许可
-
-运行测试：
-
-```powershell
-.\.venv\Scripts\python.exe scripts/run_tests.py
-```
-
-开发约定见 [CONTRIBUTING.md](CONTRIBUTING.md)，组件来源与许可状态见 [SOURCES.md](SOURCES.md)。仅访问账号有权限使用的材料；登录会话、个人配置、下载资料和笔记保存在独立数据目录，不提交到本仓库。
+课堂回放和 SPOC 分别验证登录。请在浏览器中完成认证，密码和验证码留在登录窗口。仅处理有权使用的材料，个人笔记、登录会话和课程原件保存在仓库之外。
