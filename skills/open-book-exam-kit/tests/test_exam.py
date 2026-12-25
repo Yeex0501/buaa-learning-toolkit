@@ -93,21 +93,30 @@ def test_latex():
             API["formula"](value)
 
 
-@pytest.mark.skipif(not (shutil.which("xelatex") and shutil.which("pdftoppm")), reason="print toolchain")
+@pytest.mark.skipif(not (shutil.which("xelatex") and shutil.which("pdftoppm") and shutil.which("pdftotext")), reason="print toolchain")
 def test_print_and_reflow(tmp_path):
     data, base = sample(tmp_path)
     initial = tmp_path/"v1"
     API["build"](data, base, initial)
-    assert API["read"](initial/"positions.json")["example"]["page"] == 1
+    assert sorted(x.name for x in (initial/"print").glob("*.pdf")) == ["L02.pdf", "T01.pdf"]
+    first = PdfReader(initial/"print/T01.pdf")
+    assert first.page_labels == ["1", "索引1", "2"]
+    assert [o.title for o in first.outline[:2]] == ["本章目录", "题干索引"]
+    position = API["read"](initial/"positions.json")["example"]
+    assert position["page"] == 2 and position["pdf_page"] == 3
+    task = API["read"](initial/"coverage.json")["tasks"]["作业1"]
+    assert task["solution"] == position and task["related"][0]["anchor"] == "T01.001"
     with pytest.raises(ValueError):
         API["verify"](data, base, initial)
     with pytest.raises(FileExistsError):
         API["build"](data, base, initial)
     data["volumes"][0]["sections"][0]["blocks"] += [{"text": "追加来源说明。"}]*44
+    data["global_index"] = True
+    assert API["changes"](data, base, initial)["review_sections"] == ["variance"]
     out = tmp_path/"v2"
     API["build"](data, base, out)
     page = API["read"](out/"positions.json")["example"]["page"]
-    assert page > 1
+    assert page > 2
     toc = "".join("".join(p.extract_text().split()) for p in PdfReader(out/"print/00.pdf").pages)
     assert f"T01/{page}(T01.002)" in toc
     record = API["read"](out/"review.json")
@@ -115,7 +124,11 @@ def test_print_and_reflow(tmp_path):
     record["checks"] = dict.fromkeys(record["checks"], "fixture")
     record["pages"] = {k: ["fixture"]*len(v) for k, v in record["pages"].items()}
     API["save"](out/"review.json", record)
-    API["verify"](data, base, out)
+    dest = tmp_path/"ready"
+    API["publish"](data, base, out, dest)
+    assert sorted(x.name for x in dest.iterdir()) == sorted(record["pages"])
+    with pytest.raises(FileExistsError):
+        API["publish"](data, base, out, dest)
     assert not API["changes"](data, base, out)["changed_sources"]
     source = base/"lecture.txt"
     old = source.read_bytes()
@@ -128,3 +141,30 @@ def test_print_and_reflow(tmp_path):
         stream.write(b"\n")
     with pytest.raises(ValueError, match="变化"):
         API["verify"](data, base, out)
+
+
+def test_related_scope(tmp_path):
+    data, base = sample(tmp_path)
+    for invalid in (["code"], ["missing"], ["variance"], ["example", "example"]):
+        data["volumes"][0]["sections"][0]["related"] = invalid
+        with pytest.raises(ValueError, match="关联小节"):
+            API["audit"](data, base)
+
+
+@pytest.mark.skipif(not all(shutil.which(k) for k in ("xelatex", "pdftoppm", "pdftotext")), reason="print toolchain")
+def test_long_sections(tmp_path):
+    data, base = sample(tmp_path)
+    sections = data["volumes"][0]["sections"]
+    sections.extend(dict(id=f"x{i}", title=f"方法比较与适用范围 {i}", refs=["notes:定义"],
+                         terms=["比较"], clues=[["已知若干观测值", "求差异", "比较测量条件"]],
+                         blocks=[{"text": "对比单位和样本量。"}]) for i in range(65))
+    dest = tmp_path/"pack"
+    dest.mkdir()
+    sources, _ = API["audit"](data, base)
+    data["volumes"] = data["volumes"][:1]
+    positions = API["volumes"](data, sources, tmp_path, dest)
+    pdf = PdfReader(dest/"T01.pdf")
+    first = positions["variance"]
+    assert first["page"] >= 3 and first["pdf_page"] - first["page"] >= 2
+    for pos in positions.values():
+        assert pdf.page_labels[pos["pdf_page"]-1] == str(pos["page"])

@@ -76,11 +76,17 @@ def audit(data, base):
     for unit, reason in data.get("excluded", {}).items():
         nonempty(reason)
         seen.add(unit)
+    require(isinstance(data.get("global_index", False), bool), "global_index 应为布尔值")
     require(data["volumes"], "缺分册")
     for vol in data["volumes"]:
         nonempty(vol["title"])
         require(vol["kind"] in ("理论", "实验") and vol["sections"], vol["title"])
+        local = {sec["id"] for sec in vol["sections"]}
         for sec in vol["sections"]:
+            related = sec.get("related", [])
+            require(isinstance(related, list) and all(isinstance(x, str) for x in related)
+                    and len(set(related)) == len(related)
+                    and set(related) <= local - {sec["id"]}, "关联小节须在本册内且唯一")
             key = sec["id"]
             nonempty(key, sec["title"], *sec["terms"])
             require(key not in ids and all(isinstance(sec[k], list) and sec[k]
@@ -90,13 +96,13 @@ def audit(data, base):
             for b in sec["blocks"]:
                 require(isinstance(b, dict) and len(b) == 1, key)
                 kind, value = next(iter(b.items()))
-                require(kind in ("text", "math", "table", "image", "code"), kind)
+                require(kind in ("text", "math", "keyword", "table", "image", "code"), kind)
                 if kind == "image":
                     nonempty(value["caption"])
                     require(any(r.split(":")[0] == value["id"] for r in sec["refs"]), key)
                 elif kind == "math":
                     formula(value)
-                elif kind == "text":
+                elif kind in ("text", "keyword"):
                     nonempty(value)
                     prose(value)
             for clue in sec["clues"]:
@@ -136,7 +142,7 @@ tau upsilon phi varphi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Upsilo
 sin cos tan arcsin arccos arctan exp log ln min max arg det rank gcd sup inf dots ldots cdots vdots ddots
 quad qquad text mathrm mathbf mathit mathsf mathcal mathbb boldsymbol bm vec hat bar tilde dot ddot overline
 underbrace overbrace left right big Big lvert rvert lVert rVert langle rangle vert Vert circ degree prime
-binom choose displaystyle substack operatorname hline cases""".split())
+boxed binom choose displaystyle substack operatorname hline cases""".split())
 
 
 def esc(value):
@@ -191,6 +197,8 @@ def block(b, sources, temp):
         return (r"{\centering\includegraphics[width=.92\linewidth,height=.46\textheight,keepaspectratio]{"
                 + dest.name + r"}\par}" + "\n" + prose(value["caption"]) + r"\par")
     nonempty(value)
+    if kind == "keyword":
+        return r"\Needspace{4\baselineskip}\textbf{" + prose(value.rstrip("：")) + r"：}\par"
     if kind == "text":
         return prose(value) + r"\par"
     if kind == "math":
@@ -207,23 +215,70 @@ def compile_pdf(temp, folder, data, code, title, lines):
                        ("VOLUME", title), ("BODY", "\n".join(lines))]:
         body = body.replace("@" + tag + "@", value if tag == "BODY" else esc(value))
     (temp / f"{code}.tex").write_text(body, encoding="utf-8")
-    for _ in range(2):
+    for _ in range(4):
         run = subprocess.run(["xelatex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode",
                               f"{code}.tex"], cwd=temp, capture_output=True, timeout=150)
         require(run.returncode == 0, run.stdout.decode("utf-8", "replace")[-1400:])
-    log = (temp / f"{code}.log").read_text(encoding="utf-8", errors="replace")
+        log = (temp / f"{code}.log").read_text(encoding="utf-8", errors="replace")
+        if not re.search(r"undefined references|Rerun to get|Label\(s\) may have changed|rerunfilecheck Warning", log):
+            break
+    else:
+        raise ValueError(f"{code} 目录页码未稳定")
     require(not re.search(r"Missing character:|Overfull \\[hv]box|Font shape .* undefined", log),
             f"检查 {code}.log：缺字、字重或版心溢出")
     target = folder / f"{code}.pdf"
     shutil.copyfile(temp / target.name, target)
-    pages = ["".join(p.extract_text().split()) for p in PdfReader(target).pages]
-    for i, page in enumerate(pages, 1):
-        require(f"{code}/{i}" in page, f"页脚缺失: {code}/{i}")
+    raw = subprocess.check_output(["pdftotext", "-raw", "-enc", "UTF-8", str(target), "-"],
+                                  timeout=120).decode("utf8")
+    pages = ["".join(p.split()) for p in raw.rstrip("\n\f").split("\f")]
+    require(len(pages) == len(PdfReader(target).pages), f"{code} 提取页数异常")
+    if code == "00":
+        for i, page in enumerate(pages, 1):
+            require(page.endswith(f"{code}/{i}"), f"页脚缺失: {code}/{i}")
     return pages
 
 
-def heading(title):
-    return r"\section*{" + esc(title) + r"}\pdfbookmark[1]{" + esc(title) + "}{" + esc(title) + "}"
+def heading(title, ident="chapter"):
+    return r"\section*{" + esc(title) + r"}\pdfbookmark[1]{" + esc(title) + "}{" + ident + "}"
+
+
+def front_matter(entries):
+    lookup = {s["id"]: (tag, name) for tag, s, name in entries}
+    lines = [heading("本章目录", "contents")]
+    for tag, sec, name in entries:
+        lines.append(r"\noindent " + tag + r"\quad " + esc(name)
+                     + r"\nobreak\dotfill\mbox{\pageref*{" + tag + r"}}\par")
+    lines += [r"\clearpage\edef\resumePage{\arabic{page}}\setcounter{page}{1}",
+              r"\renewcommand{\thepage}{索引\,\arabic{page}}", heading("题干索引", "clues")]
+    number = 0
+    for tag, sec, name in entries:
+        targets = [sec["id"], *sec.get("related", [])]
+        for clue, given, start in sec["clues"]:
+            number += 1
+            links = [esc(lookup[key][1]) + r"\mbox{（第\pageref*{" + lookup[key][0] + r"}页）}"
+                     for key in targets]
+            lines.append(r"\noindent\begin{minipage}{\linewidth}\fontsize{9}{12}\selectfont"
+                         + r"\textbf{（%02d）" % number + prose(clue) + "；" + prose(given)
+                         + "：}" + prose(start) + r"\par\fontsize{8.5}{11}\selectfont "
+                         + "；".join(links) + r"\end{minipage}\par")
+    lines += [r"\clearpage\renewcommand{\thepage}{\arabic{page}}\setcounter{page}{\resumePage}"]
+    return lines
+
+
+def physical_map(path, code, pages):
+    pdf = PdfReader(path)
+    labels = pdf.page_labels
+    top = [pdf.get_destination_page_number(item) for item in pdf.outline if not isinstance(item, list)]
+    require(len(top) == 3 and top[0] == 0 and 0 < top[1] < top[2] < len(pages), f"{code} 分区异常")
+    _, first, body = top
+    require("本章目录" in pages[0] and "题干索引" in pages[first], code)
+    expected = ([str(n+1) for n in range(first)] +
+                [f"索引{n+1}" for n in range(body-first)] +
+                [str(n+1+first) for n in range(len(pages)-body)])
+    require(labels == expected, f"{code} PDF 页标签")
+    for page, label in zip(pages, expected):
+        require(page.endswith(code + "/" + label), f"{code} 页脚 {label}")
+    return first, body
 
 
 def volumes(data, sources, temp, folder):
@@ -238,9 +293,10 @@ def volumes(data, sources, temp, folder):
         entries = []
         for i, sec in enumerate(vol["sections"], 1):
             tag = f"{code}.{i:03}"
-            name = ("* " if "exam" in sec else "") + ("例：" if "example" in sec else "") + sec["title"]
+            task = "、".join(sec["example"]["tasks"]) + " " if "example" in sec else ""
+            name = ("* " if "exam" in sec else "") + task + sec["title"]
             lines.append(r"\Needspace{6\baselineskip}\subsection*{\textsf{" + tag + "} " + esc(name)
-                         + r"}\pdfbookmark[2]{" + esc(name) + "}{" + tag + "}")
+                         + r"}\label{" + tag + r"}\pdfbookmark[2]{" + esc(name) + "}{" + tag + "}")
             ex = sec.get("example")
             if ex:
                 for label, field in [("题目", "question"), ("已知", "given"), ("求", "goal")]:
@@ -249,21 +305,36 @@ def volumes(data, sources, temp, folder):
             if ex:
                 lines.append(r"\textbf{结论：}" + prose(ex["answer"]) + r"\par")
             entries.append((tag, sec, name))
-        pages = compile_pdf(temp, folder, data, code, title, lines)
+        pages = compile_pdf(temp, folder, data, code, title, front_matter(entries) + lines)
+        first, body = physical_map(folder / f"{code}.pdf", code, pages)
+        contents, index = "".join(pages[:first]), "".join(pages[first:body])
         toc.append([code, title, "1"])
-        for tag, sec, name in entries:
-            hits = [i for i, page in enumerate(pages, 1) if tag in page]
+        expected_links = []
+        rows = re.split(re.escape(code) + r"\.\d{3,}", contents)[1:]
+        require(len(rows) == len(entries), f"{code} 目录条目数")
+        for (tag, sec, name), row in zip(entries, rows):
+            hits = [i for i, page in enumerate(pages[body:], body+1) if tag in page]
             require(len(hits) == 1, f"定位失败: {tag}")
-            addr = f"{code} / {hits[0]}"
-            positions[sec["id"]] = dict(volume=code, page=hits[0], anchor=tag, title=name)
-            toc.append([tag, name, str(hits[0])])
+            physical = hits[0]
+            page = physical - (body - first)
+            require(re.search(r"\.+" + str(page) + r"(?!\d)", row),
+                    f"缺目录定位 {tag}")
+            expected_links.extend([sec["id"], *sec.get("related", [])] * len(sec["clues"]))
+            addr = f"{code} / {page}"
+            positions[sec["id"]] = dict(volume=code, page=page, pdf_page=physical, anchor=tag, title=name)
+            toc.append([tag, name, str(page)])
             for term in dict.fromkeys([sec["title"], *sec["terms"]]):
                 topics.append([term, tag, addr])
             clues.extend([*row, f"{addr} ({tag})"] for row in sec["clues"])
-    index = [heading("章节目录"), r"分册代号 / 页脚页码。T 为理论，L 为实验。* 表示课堂考试提示。\par",
-             table(toc, [.15, .65, .13]), heading("知识点总索引"),
+        printed_refs = re.findall(r"（第(\d+)页）", index)
+        require(printed_refs == [str(positions[key]["page"]) for key in expected_links],
+                f"{code} 核对索引页码和顺序")
+    if not data.get("global_index"):
+        return positions
+    index = [heading("章节目录", "all"), r"分册代号 / 页脚页码。T 为理论，L 为实验。* 表示课堂考试提示。\par",
+             table(toc, [.15, .65, .13]), heading("知识点总索引", "terms"),
              table([["概念、方法、指标或例题", "位置", "分册 / 页"]] + sorted(topics), [.56, .17, .2]),
-             heading("题干线索索引"), table(clues, [.22, .24, .27, .19])]
+             heading("题干线索索引", "questions"), table(clues, [.22, .24, .27, .19])]
     index_pages = compile_pdf(temp, folder, data, "00", "总索引", index)
     printed = "".join(index_pages)
     for pos in positions.values():
@@ -301,6 +372,26 @@ def six_up(path, dest):
     require(len(PdfReader(dest).pages) == math.ceil(len(pages)/6), dest)
 
 
+def coverage(data, positions):
+    units = {unit: {"excluded": why} for unit, why in data.get("excluded", {}).items()}
+    tasks = {}
+    for volume in data["volumes"]:
+        for sec in volume["sections"]:
+            key = sec["id"]
+            for unit in sec["refs"]:
+                units.setdefault(unit, {}).setdefault("sections", {})[key] = positions[key]
+            for task in sec.get("example", {}).get("tasks", []):
+                tasks[task] = dict(source=data["tasks"][task], solution=positions[key],
+                                   related=[positions[k] for k in sec.get("related", [])])
+    return {"units": units, "tasks": tasks}
+
+
+def section_hashes(data):
+    return {s["id"]: hashlib.sha256(json.dumps([v["kind"], v["title"], s],
+            sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+            for v in data["volumes"] for s in v["sections"]}
+
+
 def proof(data, base, out, render=False):
     _, hashes = audit(data, base)
     pdfs = {}
@@ -313,7 +404,8 @@ def proof(data, base, out, render=False):
                             str(out/"proof"/path.stem)], check=True, timeout=600)
             require(len(list((out/"proof").glob(path.stem + "-*.png"))) == pages, path)
     refs = {s["id"]: s["refs"] for v in data["volumes"] for s in v["sections"]}
-    return dict(sources=hashes, sections=refs, pdfs=pdfs, mapping=digest(out/"positions.json"),
+    require(read(out/"coverage.json") == coverage(data, read(out/"positions.json")), "覆盖表变化")
+    return dict(sources=hashes, sections=refs, content=section_hashes(data), coverage=digest(out/"coverage.json"), pdfs=pdfs, mapping=digest(out/"positions.json"),
                 plan=hashlib.sha256(json.dumps(data, ensure_ascii=False).encode()).hexdigest())
 
 
@@ -323,7 +415,9 @@ def build(data, base, out):
     out.mkdir(parents=True, exist_ok=False)
     for d in (folder, temp, out/"proof"):
         d.mkdir()
-    save(out/"positions.json", volumes(data, sources, temp, folder))
+    positions = volumes(data, sources, temp, folder)
+    save(out/"positions.json", positions)
+    save(out/"coverage.json", coverage(data, positions))
     for key in data.get("handouts", []):
         src, path = sources[key]
         require(src["kind"] == "课件" and path.suffix.lower() == ".pdf", key)
@@ -339,7 +433,7 @@ def build(data, base, out):
 def verify(data, base, out):
     record = read(out/"review.json")
     require(record["snapshot"] == proof(data, base, out), "材料、计划、定位或分册已变化")
-    expected = {"00.pdf"} | {("T" if v["kind"] == "理论" else "L")+f"{n:02}.pdf"
+    expected = ({"00.pdf"} if data.get("global_index") else set()) | {("T" if v["kind"] == "理论" else "L")+f"{n:02}.pdf"
                             for n, v in enumerate(data["volumes"], 1)}
     expected.update("slides_" + k + ".pdf" for k in data.get("handouts", []))
     require(expected == set(record["snapshot"]["pdfs"]) == set(record["pages"]), "核对分册清单")
@@ -360,18 +454,37 @@ def changes(data, base, previous):
     current = {s["id"]: s["refs"] for v in data.get("volumes", []) for s in v["sections"]}
     affected = {name for mapping in [old.get("sections", {}), current] for name, refs in mapping.items()
                 if any(ref.split(":")[0] in changed for ref in refs)}
-    if "sections" not in old:
+    if "content" in old:
+        now = section_hashes(data)
+        affected.update(k for k in old["content"].keys() | now.keys()
+                        if old["content"].get(k) != now.get(k))
+    if "content" not in old:
         return {"changed_sources": sorted(changed), "review_sections": sorted(current),
-                "notice": "上版缺少来源与小节映射，按当前全册复核，并重新生成审核记录。"}
+                "notice": "上版缺少逐节内容指纹，按当前全册复核，并重新生成审核记录。"}
     return {"changed_sources": sorted(changed), "review_sections": sorted(affected)}
+
+
+def publish(data, base, out, dest):
+    verify(data, base, out)
+    records = read(out/"review.json")["snapshot"]["pdfs"]
+    dest.mkdir(parents=True, exist_ok=False)
+    for name, rec in records.items():
+        target = dest/name
+        with (out/"print"/name).open("rb") as src, target.open("xb") as dst:
+            shutil.copyfileobj(src, dst)
+        require(digest(target) == rec["sha256"], f"发布副本变化 {name}")
+    print("published:", dest)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["inventory", "changes", "check", "build", "verify"])
+    parser.add_argument("action", choices=["inventory", "changes", "check", "build", "verify", "publish"])
     parser.add_argument("plan", type=Path)
     parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument("--dest", type=Path, help="发布到新的打印目录")
     args = parser.parse_args()
+    if (args.action == "publish") != bool(args.dest):
+        parser.error("仅 publish 需要 --dest")
     data, base = read(args.plan), args.plan.resolve().parent
     if args.action == "inventory":
         _, units, hashes = inventory(data, base)
@@ -382,7 +495,9 @@ def main():
     else:
         if not args.output:
             parser.error("需要指定版本目录")
-        if args.action == "changes":
+        if args.action == "publish":
+            publish(data, base, args.output.resolve(), args.dest.resolve())
+        elif args.action == "changes":
             print(json.dumps(changes(data, base, args.output), ensure_ascii=False, indent=2))
         else:
             (build if args.action == "build" else verify)(data, base, args.output.resolve())
